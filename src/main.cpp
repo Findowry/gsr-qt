@@ -8,9 +8,12 @@ int main(int argc, char *argv[]) {
     app.setApplicationName(QStringLiteral("gsr-qt"));
     app.setApplicationDisplayName(QStringLiteral("GPU Screen Recorder Qt"));
     app.setOrganizationName(QStringLiteral("gsr-qt"));
+    app.setOrganizationDomain(QStringLiteral("findowry.org"));
     app.setApplicationVersion(QStringLiteral("0.1.0"));
     app.setDesktopFileName(QStringLiteral("gsr-qt"));
-    app.setWindowIcon(QIcon(QStringLiteral(":/icons/gsr-app.svg")));
+    app.setWindowIcon(QIcon::fromTheme(
+        QStringLiteral("media-record"),
+        QIcon::fromTheme(QStringLiteral("camera-video"))));
     app.setQuitOnLastWindowClosed(false);
 
     gsr::MainWindow window;

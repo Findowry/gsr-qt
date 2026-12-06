@@ -100,6 +100,14 @@ bool RecorderController::isActive() const {
     return m_state != State::Idle;
 }
 
+bool RecorderController::isParallelRecordingActive() const {
+    return m_parallelRecordingActive;
+}
+
+bool RecorderController::hasParallelRecordDir() const {
+    return m_hasParallelRecordDir;
+}
+
 void RecorderController::setBinaryPath(const QString &binaryPath) {
     if (!binaryPath.trimmed().isEmpty()) {
         m_binaryPath = binaryPath.trimmed();
@@ -235,9 +243,12 @@ bool RecorderController::start(const AppConfig &config, const GsrCapabilities &c
     m_expectedOutputPath = built.resolvedOutputPath;
     m_lastSavedFilePath.clear();
     m_lastIpcReplayPath.clear();
+    m_lastIpcParallelPath.clear();
     m_stdoutBuffer.clear();
     m_stderrBuffer.clear();
     m_stopRequestedByUser = false;
+    m_parallelRecordingActive = false;
+    m_hasParallelRecordDir = (mode == RecordingMode::Replay && !config.replay.parallelRecordDir.trimmed().isEmpty());
 
     auto *proc = new QProcess(this);
     proc->setProcessChannelMode(QProcess::SeparateChannels);
@@ -357,6 +368,61 @@ void RecorderController::setPaused(bool paused) {
 
 void RecorderController::togglePause() {
     setPaused(m_state != State::Paused);
+}
+
+void RecorderController::toggleParallelRecording() {
+    if (m_process && (m_state != State::Replaying || !m_hasParallelRecordDir)) {
+        emit errorOccurred(
+            QStringLiteral("Parallel recording (-ro) requires active Replay mode with a configured -ro directory."));
+        return;
+    }
+
+    if (!m_parallelRecordingActive) {
+        sendIpcCommand(
+            QStringLiteral("start-replay-recording"),
+            QJsonValue(),
+            m_ipcImmediateTimeoutMs,
+            [this](bool ok, const QString &, const QString &error) {
+                if (ok) {
+                    m_parallelRecordingActive = true;
+                    emit parallelRecordingChanged(true, QString());
+                    return;
+                }
+
+                emit logMessage(QStringLiteral("IPC start-replay-recording failed (%1); falling back to SIGRTMIN.").arg(error));
+                if (m_process && m_process->state() != QProcess::NotRunning) {
+                    const qint64 pid = m_process->processId();
+                    if (pid > 0) {
+                        ::kill(static_cast<pid_t>(pid), SIGRTMIN);
+                    }
+                    m_parallelRecordingActive = true;
+                    emit parallelRecordingChanged(true, QString());
+                }
+            });
+    } else {
+        sendIpcCommand(
+            QStringLiteral("stop-replay-recording"),
+            QJsonValue(),
+            m_ipcDeferredTimeoutMs,
+            [this](bool ok, const QString &replyData, const QString &error) {
+                if (ok) {
+                    m_parallelRecordingActive = false;
+                    m_lastIpcParallelPath = replyData;
+                    emit parallelRecordingChanged(false, replyData);
+                    return;
+                }
+
+                emit logMessage(QStringLiteral("IPC stop-replay-recording failed (%1); falling back to SIGRTMIN.").arg(error));
+                if (m_process && m_process->state() != QProcess::NotRunning) {
+                    const qint64 pid = m_process->processId();
+                    if (pid > 0) {
+                        ::kill(static_cast<pid_t>(pid), SIGRTMIN);
+                    }
+                    m_parallelRecordingActive = false;
+                    emit parallelRecordingChanged(false, QString());
+                }
+            });
+    }
 }
 
 void RecorderController::checkStatus() {
@@ -572,7 +638,9 @@ void RecorderController::processOutputLine(const QString &line, bool isStderr) {
 
     if (!isStderr && line.startsWith(QLatin1Char('/'))) {
         m_lastSavedFilePath = line;
-        if (m_mode == RecordingMode::Replay && line != m_lastIpcReplayPath) {
+        if (m_mode == RecordingMode::Replay &&
+            line != m_lastIpcReplayPath &&
+            line != m_lastIpcParallelPath) {
             emit replaySaved(line);
         }
     }
@@ -590,7 +658,12 @@ void RecorderController::onProcessError(QProcess::ProcessError error) {
             m_process.clear();
         }
         cleanupSocketFile();
-        setState(State::Idle);
+        if (m_parallelRecordingActive) {
+        m_parallelRecordingActive = false;
+        emit parallelRecordingChanged(false, QString());
+    }
+
+    setState(State::Idle);
         emit errorOccurred(msg);
         emit recordingFinished(QString(), false, msg);
     }
@@ -620,6 +693,11 @@ void RecorderController::onProcessFinished(int exitCode, QProcess::ExitStatus ex
     const QString savedPath = !m_lastSavedFilePath.isEmpty()
         ? m_lastSavedFilePath
         : (finishedMode == RecordingMode::Normal ? m_expectedOutputPath : QString());
+
+    if (m_parallelRecordingActive) {
+        m_parallelRecordingActive = false;
+        emit parallelRecordingChanged(false, QString());
+    }
 
     setState(State::Idle);
 

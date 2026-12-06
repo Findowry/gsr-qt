@@ -41,6 +41,8 @@ public:
     [[nodiscard]] QString ipcSocketPath() const;
     [[nodiscard]] QString binaryPath() const;
     [[nodiscard]] bool isActive() const;
+    [[nodiscard]] bool isParallelRecordingActive() const;
+    [[nodiscard]] bool hasParallelRecordDir() const;
 
     void setBinaryPath(const QString &binaryPath);
     void setIpcSocketPathForTesting(const QString &socketPath);
@@ -51,6 +53,7 @@ public:
     void saveReplay(int seconds = 0, std::optional<bool> restartReplay = std::nullopt);
     void setPaused(bool paused);
     void togglePause();
+    void toggleParallelRecording();
     void checkStatus();
 
     [[nodiscard]] static QString decodeExitCode(int exitCode);
@@ -65,6 +68,7 @@ signals:
     void elapsedSecondsChanged(qint64 seconds);
     void commandPreviewReady(const QString &binaryPath, const QStringList &arguments);
     void replaySaved(const QString &filePath);
+    void parallelRecordingChanged(bool active, const QString &savedFilePath);
     void recordingFinished(const QString &filePath, bool success, const QString &message);
     void statusChecked(bool running);
     void logMessage(const QString &line);
@@ -107,9 +111,12 @@ private:
     QString m_expectedOutputPath;
     QString m_lastSavedFilePath;
     QString m_lastIpcReplayPath;
+    QString m_lastIpcParallelPath;
     QString m_stdoutBuffer;
     QString m_stderrBuffer;
     bool m_stopRequestedByUser = false;
+    bool m_parallelRecordingActive = false;
+    bool m_hasParallelRecordDir = false;
     std::int64_t m_nextRequestId = 1;
     std::int64_t m_socketCounter = 0;
 };

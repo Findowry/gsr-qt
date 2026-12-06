@@ -31,6 +31,8 @@ void TestAppConfig::defaultsAreSensible() {
     QCOMPARE(cfg.advanced.pixelFormat, QStringLiteral("yuv420"));
     QCOMPARE(cfg.ui.hideToTrayOnClose, true);
     QCOMPARE(cfg.ui.notifyOnSaved, true);
+    QCOMPARE(cfg.ui.showLogPanel, true);
+    QCOMPARE(cfg.ui.logSplitterRatio, 0.78);
 }
 
 void TestAppConfig::jsonRoundTripSaveAndLoad() {
@@ -105,6 +107,8 @@ void TestAppConfig::jsonRoundTripSaveAndLoad() {
     cfg.ui.notifyOnStart = true;
     cfg.ui.notifyOnStop = true;
     cfg.ui.notifyOnSaved = false;
+    cfg.ui.showLogPanel = false;
+    cfg.ui.logSplitterRatio = 0.62;
 
     QString saveErr;
     QVERIFY2(cfg.save(path, &saveErr), qPrintable(saveErr));
@@ -142,9 +146,13 @@ void TestAppConfig::outOfRangeValuesAreClamped() {
     advObj.insert(QStringLiteral("pixelFormat"), QStringLiteral("rgb"));
     advObj.insert(QStringLiteral("keyintSeconds"), 9999.0);
 
+    QJsonObject uiObj;
+    uiObj.insert(QStringLiteral("logSplitterRatio"), 1.5);
+
     QJsonObject root;
     root.insert(QStringLiteral("replay"), replayObj);
     root.insert(QStringLiteral("advanced"), advObj);
+    root.insert(QStringLiteral("ui"), uiObj);
 
     const gsr::AppConfig cfg = gsr::AppConfig::fromJson(root);
     QCOMPARE(cfg.replay.bufferSeconds, 86400);
@@ -153,6 +161,11 @@ void TestAppConfig::outOfRangeValuesAreClamped() {
     QCOMPARE(cfg.advanced.framerateMode, QStringLiteral("vfr"));
     QCOMPARE(cfg.advanced.pixelFormat, QStringLiteral("yuv420"));
     QCOMPARE(cfg.advanced.keyintSeconds, 500.0);
+    QCOMPARE(cfg.ui.logSplitterRatio, 0.95);
+
+    uiObj.insert(QStringLiteral("logSplitterRatio"), 0.05);
+    root.insert(QStringLiteral("ui"), uiObj);
+    QCOMPARE(gsr::AppConfig::fromJson(root).ui.logSplitterRatio, 0.20);
 }
 
 QTEST_MAIN(TestAppConfig)

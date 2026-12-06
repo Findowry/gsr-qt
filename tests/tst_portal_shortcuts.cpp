@@ -1,0 +1,100 @@
+#include "desktop/DbusControlAdaptor.h"
+#include "desktop/PortalShortcuts.h"
+
+#include <QDBusMetaType>
+#include <QMetaClassInfo>
+#include <QMetaMethod>
+#include <QSignalSpy>
+#include <QtTest>
+
+class TestPortalShortcuts : public QObject {
+    Q_OBJECT
+
+private slots:
+    void dbusSignaturesMatchPortalSpec();
+    void requestPathPredictionSanitizesSender();
+    void bindEntriesAndExtractionRoundTrip();
+    void dbusControlAdaptorExportsAndSignals();
+};
+
+void TestPortalShortcuts::dbusSignaturesMatchPortalSpec() {
+    gsr::PortalShortcuts::registerMetaTypes();
+
+    QCOMPARE(
+        QByteArray(QDBusMetaType::typeToSignature(QMetaType::fromType<gsr::PortalShortcutEntry>())),
+        QByteArray("(sa{sv})"));
+    QCOMPARE(
+        QByteArray(QDBusMetaType::typeToSignature(QMetaType::fromType<gsr::PortalShortcutList>())),
+        QByteArray("a(sa{sv})"));
+    QCOMPARE(
+        QByteArray(QDBusMetaType::typeToSignature(QMetaType::fromType<qulonglong>())),
+        QByteArray("t"));
+}
+
+void TestPortalShortcuts::requestPathPredictionSanitizesSender() {
+    QCOMPARE(
+        gsr::PortalShortcuts::predictRequestObjectPath(
+            QStringLiteral(":1.42"),
+            QStringLiteral("gsr_qt_tok_1")),
+        QStringLiteral("/org/freedesktop/portal/desktop/request/1_42/gsr_qt_tok_1"));
+}
+
+void TestPortalShortcuts::bindEntriesAndExtractionRoundTrip() {
+    const QVector<gsr::PortalBindSpec> defaults = gsr::PortalShortcuts::defaultShortcuts();
+    QVERIFY(defaults.size() >= 4);
+
+    gsr::PortalShortcutList entries = gsr::PortalShortcuts::buildBindEntries(defaults);
+    QCOMPARE(entries.size(), defaults.size());
+    QCOMPARE(entries.first().id, QStringLiteral("toggle_recording"));
+    QCOMPARE(entries.first().properties.value(QStringLiteral("preferred_trigger")).toString(),
+             QStringLiteral("ALT+1"));
+
+    entries[0].properties.insert(QStringLiteral("trigger_description"), QStringLiteral("Alt+1"));
+
+    QVariantMap results;
+    results.insert(QStringLiteral("shortcuts"), QVariant::fromValue(entries));
+
+    const QVector<gsr::PortalShortcutInfo> infos =
+        gsr::PortalShortcuts::extractShortcutsFromResults(results);
+    QCOMPARE(infos.size(), defaults.size());
+    QCOMPARE(infos[0].id, QStringLiteral("toggle_recording"));
+    QCOMPARE(infos[0].triggerDescription, QStringLiteral("Alt+1"));
+}
+
+void TestPortalShortcuts::dbusControlAdaptorExportsAndSignals() {
+    QObject owner;
+    auto *adaptor = new gsr::DbusControlAdaptor(&owner);
+
+    const QMetaObject *mo = adaptor->metaObject();
+    const int classInfoIdx = mo->indexOfClassInfo("D-Bus Interface");
+    QVERIFY(classInfoIdx >= 0);
+    QCOMPARE(QByteArray(mo->classInfo(classInfoIdx).value()), QByteArray("org.findowry.gsrqt"));
+
+    QVERIFY(mo->indexOfMethod("ToggleRecording()") >= 0);
+    QVERIFY(mo->indexOfMethod("SaveReplay()") >= 0);
+    QVERIFY(mo->indexOfMethod("SavePartialReplay(int)") >= 0);
+    QVERIFY(mo->indexOfMethod("TogglePause()") >= 0);
+    QVERIFY(mo->indexOfMethod("ToggleParallelRecording()") >= 0);
+
+    QSignalSpy toggleRecSpy(adaptor, &gsr::DbusControlAdaptor::toggleRecordingRequested);
+    QSignalSpy saveReplaySpy(adaptor, &gsr::DbusControlAdaptor::saveReplayRequested);
+    QSignalSpy savePartialSpy(adaptor, &gsr::DbusControlAdaptor::savePartialReplayRequested);
+    QSignalSpy togglePauseSpy(adaptor, &gsr::DbusControlAdaptor::togglePauseRequested);
+    QSignalSpy toggleParallelSpy(adaptor, &gsr::DbusControlAdaptor::toggleParallelRecordingRequested);
+
+    QVERIFY(QMetaObject::invokeMethod(adaptor, "ToggleRecording", Qt::DirectConnection));
+    QVERIFY(QMetaObject::invokeMethod(adaptor, "SaveReplay", Qt::DirectConnection));
+    QVERIFY(QMetaObject::invokeMethod(adaptor, "SavePartialReplay", Qt::DirectConnection, Q_ARG(int, 30)));
+    QVERIFY(QMetaObject::invokeMethod(adaptor, "TogglePause", Qt::DirectConnection));
+    QVERIFY(QMetaObject::invokeMethod(adaptor, "ToggleParallelRecording", Qt::DirectConnection));
+
+    QCOMPARE(toggleRecSpy.count(), 1);
+    QCOMPARE(saveReplaySpy.count(), 1);
+    QCOMPARE(savePartialSpy.count(), 1);
+    QCOMPARE(savePartialSpy.takeFirst().at(0).toInt(), 30);
+    QCOMPARE(togglePauseSpy.count(), 1);
+    QCOMPARE(toggleParallelSpy.count(), 1);
+}
+
+QTEST_MAIN(TestPortalShortcuts)
+#include "tst_portal_shortcuts.moc"

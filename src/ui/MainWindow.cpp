@@ -3,62 +3,122 @@
 #include "AudioTracksTab.h"
 #include "TrayController.h"
 #include "core/GsrInfoParser.h"
+#include "desktop/DbusControlAdaptor.h"
 
+#include <QAction>
 #include <QApplication>
 #include <QCheckBox>
 #include <QCloseEvent>
 #include <QComboBox>
+#include <QCoreApplication>
+#include <QDesktopServices>
+#include <QDir>
 #include <QDoubleSpinBox>
+#include <QFile>
 #include <QFileDialog>
 #include <QFontDatabase>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QJsonDocument>
+#include <QJsonParseError>
+#include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMenu>
+#include <QMenuBar>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSignalBlocker>
 #include <QSpinBox>
+#include <QSplitter>
 #include <QStatusBar>
 #include <QTabWidget>
 #include <QTimer>
+#include <QUrl>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 namespace gsr {
+
+namespace {
+
+constexpr const char *kGitHubRepoUrl = "https://github.com/Findowry/gsr-qt";
+
+struct QuickReplayPreset {
+    const char *label;
+    int seconds;
+};
+
+constexpr QuickReplayPreset kQuickReplayPresets[] = {
+    {"Tam Tampon", 0},
+    {"Son 10 sn", 10},
+    {"Son 30 sn", 30},
+    {"Son 1 dk", 60},
+    {"Son 5 dk", 300},
+    {"Son 10 dk", 600},
+    {"Son 30 dk", 1800}
+};
+
+} // namespace
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
     , m_infoParser(new GsrInfoParser(this))
     , m_recorder(new RecorderController(this))
-    , m_tray(new TrayController(this)) {
+    , m_tray(new TrayController(this))
+    , m_dbusAdaptor(new DbusControlAdaptor(this))
+    , m_portalShortcuts(new PortalShortcuts(this)) {
     setWindowTitle(tr("GPU Screen Recorder Qt"));
-    setWindowIcon(QIcon(QStringLiteral(":/icons/gsr-app.svg")));
-    resize(780, 720);
+    setWindowIcon(QIcon::fromTheme(
+        QStringLiteral("media-record"),
+        QIcon::fromTheme(QStringLiteral("camera-video"))));
+    resize(800, 760);
 
     m_config = AppConfig::load();
+    m_logSplitterRatio = m_config.ui.logSplitterRatio;
+
+    m_dbusRegistered = DbusControlAdaptor::registerService(
+        this, QDBusConnection::sessionBus(), &m_dbusErrorMessage);
+
+    buildMenuBar();
 
     auto *central = new QWidget(this);
     auto *rootLayout = new QVBoxLayout(central);
-    rootLayout->setContentsMargins(10, 10, 10, 6);
-    rootLayout->setSpacing(8);
+    rootLayout->setContentsMargins(10, 8, 10, 6);
+    rootLayout->setSpacing(6);
 
-    rootLayout->addWidget(buildCaptureBar());
+    m_mainSplitter = new QSplitter(Qt::Vertical, central);
+    m_mainSplitter->setChildrenCollapsible(false);
 
-    m_tabs = new QTabWidget(central);
+    auto *topPane = new QWidget(m_mainSplitter);
+    auto *topLayout = new QVBoxLayout(topPane);
+    topLayout->setContentsMargins(0, 0, 0, 0);
+    topLayout->setSpacing(8);
+
+    topLayout->addWidget(buildCaptureBar());
+
+    m_tabs = new QTabWidget(topPane);
     m_tabs->addTab(buildNormalRecordTab(), tr("1. Normal Kayıt"));
     m_tabs->addTab(buildReplayTab(), tr("2. Replay Buffer"));
     m_audioTab = new AudioTracksTab(m_tabs);
     m_tabs->addTab(m_audioTab, tr("3. Ses İzleri"));
     m_tabs->addTab(buildAdvancedTab(), tr("4. Gelişmiş"));
-    rootLayout->addWidget(m_tabs, 1);
+    topLayout->addWidget(m_tabs, 1);
 
-    rootLayout->addWidget(buildBottomLogArea());
+    m_mainSplitter->addWidget(topPane);
+    m_mainSplitter->addWidget(buildBottomLogArea());
+    m_mainSplitter->setStretchFactor(0, 3);
+    m_mainSplitter->setStretchFactor(1, 1);
 
+    rootLayout->addWidget(m_mainSplitter, 1);
     setCentralWidget(central);
+
     statusBar()->showMessage(tr("Sistem yetenekleri sorgulanıyor..."));
 
     applyConfigToUi(m_config);
@@ -67,6 +127,29 @@ MainWindow::MainWindow(QWidget *parent)
     updateYuv444Hint();
     updateUiLockForState(RecorderController::State::Idle);
     updateLiveCliPreview();
+
+    if (m_dbusRegistered) {
+        m_dbusStatusLabel->setText(
+            tr("Aktif: org.findowry.gsrqt (/org/findowry/gsrqt)"));
+    } else {
+        m_dbusStatusLabel->setText(
+            tr("Kayıt başarısız: %1").arg(m_dbusErrorMessage));
+    }
+
+    connect(m_mainSplitter, &QSplitter::splitterMoved, this, [this](int, int) {
+        if (!m_bottomLogPane || !m_bottomLogPane->isVisible())
+            return;
+        const QList<int> sizes = m_mainSplitter->sizes();
+        if (sizes.size() == 2) {
+            const int total = sizes[0] + sizes[1];
+            if (total > 0) {
+                m_logSplitterRatio = std::clamp(
+                    static_cast<double>(sizes[0]) / static_cast<double>(total),
+                    0.20,
+                    0.95);
+            }
+        }
+    });
 
     connect(m_infoParser, &GsrInfoParser::infoReady, this, &MainWindow::onInfoReady);
     connect(m_infoParser, &GsrInfoParser::infoFailed, this, &MainWindow::onInfoFailed);
@@ -84,9 +167,11 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_recorder, &RecorderController::stateChanged, this, &MainWindow::onRecorderStateChanged);
     connect(m_recorder, &RecorderController::elapsedSecondsChanged, this, &MainWindow::onElapsedSecondsChanged);
     connect(m_recorder, &RecorderController::replaySaved, this, &MainWindow::onReplaySaved);
+    connect(m_recorder, &RecorderController::parallelRecordingChanged, this, &MainWindow::onParallelRecordingChanged);
     connect(m_recorder, &RecorderController::recordingFinished, this, &MainWindow::onRecordingFinished);
     connect(m_recorder, &RecorderController::statusChecked, this, &MainWindow::onStatusChecked);
     connect(m_recorder, &RecorderController::logMessage, this, &MainWindow::onLogMessage);
+    connect(m_recorder, &RecorderController::warningMessage, this, &MainWindow::onLogMessage);
     connect(m_recorder, &RecorderController::errorOccurred, this, &MainWindow::onErrorOccurred);
 
     connect(m_tray, &TrayController::toggleWindowRequested, this, &MainWindow::onToggleWindowRequested);
@@ -97,15 +182,75 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_tray, &TrayController::checkIpcStatusRequested, m_recorder, &RecorderController::checkStatus);
     connect(m_tray, &TrayController::quitRequested, this, &MainWindow::onQuitRequested);
 
+    connect(m_dbusAdaptor, &DbusControlAdaptor::toggleRecordingRequested,
+            this, &MainWindow::onSmartToggleRecordingOrReplay);
+    connect(m_dbusAdaptor, &DbusControlAdaptor::saveReplayRequested,
+            this, &MainWindow::onSaveFullReplay);
+    connect(m_dbusAdaptor, &DbusControlAdaptor::savePartialReplayRequested,
+            this, [this](int seconds) { m_recorder->saveReplay(seconds, std::nullopt); });
+    connect(m_dbusAdaptor, &DbusControlAdaptor::togglePauseRequested,
+            this, &MainWindow::onPauseResumeRecording);
+    connect(m_dbusAdaptor, &DbusControlAdaptor::toggleParallelRecordingRequested,
+            this, &MainWindow::onToggleParallelRecording);
+
+    connect(m_portalShortcuts, &PortalShortcuts::sessionReady,
+            this, &MainWindow::onPortalSessionReady);
+    connect(m_portalShortcuts, &PortalShortcuts::shortcutsUpdated,
+            this, &MainWindow::onPortalShortcutsUpdated);
+    connect(m_portalShortcuts, &PortalShortcuts::shortcutTriggered,
+            this, &MainWindow::onPortalShortcutTriggered);
+    connect(m_portalShortcuts, &PortalShortcuts::portalError,
+            this, &MainWindow::onPortalError);
+
     connect(m_tabs, &QTabWidget::currentChanged, this, &MainWindow::updateLiveCliPreview);
 
     m_tray->show();
     m_tray->setWindowVisible(true);
 
+    QTimer::singleShot(0, this, &MainWindow::applySplitterRatio);
     QTimer::singleShot(0, m_infoParser, &GsrInfoParser::queryAll);
 }
 
 MainWindow::~MainWindow() = default;
+
+void MainWindow::buildMenuBar() {
+    auto *fileMenu = menuBar()->addMenu(tr("&Dosya"));
+
+    auto *openFolderAct = fileMenu->addAction(tr("Kayıt Klasörünü Aç"));
+    connect(openFolderAct, &QAction::triggered, this, &MainWindow::onOpenOutputFolder);
+
+    auto *exportAct = fileMenu->addAction(tr("Ayarları Dışa Aktar (.json)..."));
+    connect(exportAct, &QAction::triggered, this, &MainWindow::onExportConfig);
+
+    m_importConfigAction = fileMenu->addAction(tr("Ayarları İçe Aktar (.json)..."));
+    connect(m_importConfigAction, &QAction::triggered, this, &MainWindow::onImportConfig);
+
+    fileMenu->addSeparator();
+
+    auto *quitAct = fileMenu->addAction(tr("Çıkış"));
+    quitAct->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_Q));
+    connect(quitAct, &QAction::triggered, this, &MainWindow::onQuitRequested);
+
+    auto *editMenu = menuBar()->addMenu(tr("Dü&zenle"));
+    m_resetConfigAction = editMenu->addAction(tr("Varsayılan Ayarlara Sıfırla..."));
+    connect(m_resetConfigAction, &QAction::triggered, this, &MainWindow::onResetToDefaults);
+
+    auto *viewMenu = menuBar()->addMenu(tr("&Görünüm"));
+    m_toggleLogPanelAction = viewMenu->addAction(tr("CLI Önizleme ve Günlük Panelini Göster"));
+    m_toggleLogPanelAction->setCheckable(true);
+    m_toggleLogPanelAction->setChecked(m_config.ui.showLogPanel);
+    m_toggleLogPanelAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_L));
+    connect(m_toggleLogPanelAction, &QAction::toggled, this, &MainWindow::onToggleLogPanel);
+
+    auto *helpMenu = menuBar()->addMenu(tr("&Yardım"));
+    auto *repoAct = helpMenu->addAction(tr("GitHub Deposu"));
+    connect(repoAct, &QAction::triggered, this, []() {
+        QDesktopServices::openUrl(QUrl(QLatin1String(kGitHubRepoUrl)));
+    });
+
+    auto *aboutAct = helpMenu->addAction(tr("Hakkında"));
+    connect(aboutAct, &QAction::triggered, this, &MainWindow::onShowAbout);
+}
 
 QWidget *MainWindow::buildCaptureBar() {
     m_captureGroup = new QGroupBox(tr("Yakalama Hedefi ve Genel Kaynak"), this);
@@ -234,7 +379,7 @@ QWidget *MainWindow::buildNormalRecordTab() {
 QWidget *MainWindow::buildReplayTab() {
     auto *tab = new QWidget(m_tabs);
     auto *root = new QVBoxLayout(tab);
-    root->setSpacing(12);
+    root->setSpacing(10);
 
     m_replaySettingsGroup = new QWidget(tab);
     auto *form = new QFormLayout(m_replaySettingsGroup);
@@ -284,29 +429,59 @@ QWidget *MainWindow::buildReplayTab() {
 
     auto *actionRow = new QHBoxLayout;
     m_replayStartStopBtn = new QPushButton(tr("Replay Başlat"), tab);
-    m_replayStartStopBtn->setMinimumHeight(40);
+    m_replayStartStopBtn->setMinimumHeight(38);
     m_replaySaveFullBtn = new QPushButton(tr("Tam Replay Kaydet"), tab);
-    m_replaySaveFullBtn->setMinimumHeight(40);
+    m_replaySaveFullBtn->setMinimumHeight(38);
     m_replaySaveFullBtn->setEnabled(false);
+    m_replayParallelToggleBtn = new QPushButton(tr("Paralel Kaydı Başlat (-ro)"), tab);
+    m_replayParallelToggleBtn->setMinimumHeight(38);
+    m_replayParallelToggleBtn->setEnabled(false);
     actionRow->addWidget(m_replayStartStopBtn, 2);
     actionRow->addWidget(m_replaySaveFullBtn, 1);
+    actionRow->addWidget(m_replayParallelToggleBtn, 1);
     root->addLayout(actionRow);
 
+    auto *quickGroup = new QGroupBox(tr("Hızlı Kısmi Replay Kaydet (-ipc / SIGRTMIN+1..6)"), tab);
+    auto *quickLayout = new QVBoxLayout(quickGroup);
+
+    auto *presetGrid = new QGridLayout;
+    presetGrid->setSpacing(6);
+    m_replayQuickSaveButtons.clear();
+    int col = 0;
+    int row = 0;
+    for (const QuickReplayPreset &preset : kQuickReplayPresets) {
+        auto *btn = new QPushButton(tr(preset.label), quickGroup);
+        btn->setEnabled(false);
+        const int secs = preset.seconds;
+        connect(btn, &QPushButton::clicked, this, [this, secs]() {
+            m_recorder->saveReplay(secs, std::nullopt);
+        });
+        presetGrid->addWidget(btn, row, col);
+        m_replayQuickSaveButtons.append(btn);
+        if (++col == 4) {
+            col = 0;
+            ++row;
+        }
+    }
+    quickLayout->addLayout(presetGrid);
+
     auto *partialRow = new QHBoxLayout;
-    partialRow->addWidget(new QLabel(tr("Kısmi Kayıt (IPC save-replay):"), tab));
-    m_replayPartialSecondsSpin = new QSpinBox(tab);
+    partialRow->addWidget(new QLabel(tr("Özel Süre:"), quickGroup));
+    m_replayPartialSecondsSpin = new QSpinBox(quickGroup);
     m_replayPartialSecondsSpin->setRange(1, 86400);
     m_replayPartialSecondsSpin->setValue(30);
     m_replayPartialSecondsSpin->setSuffix(tr(" sn"));
-    m_replaySavePartialBtn = new QPushButton(tr("Son N Saniyeyi Kaydet"), tab);
+    m_replaySavePartialBtn = new QPushButton(tr("Son N Saniyeyi Kaydet"), quickGroup);
     m_replaySavePartialBtn->setEnabled(false);
     partialRow->addWidget(m_replayPartialSecondsSpin);
     partialRow->addWidget(m_replaySavePartialBtn, 1);
-    root->addLayout(partialRow);
+    quickLayout->addLayout(partialRow);
+
+    root->addWidget(quickGroup);
 
     m_replayTimerLabel = new QLabel(QStringLiteral("00:00:00"), tab);
     QFont timerFont = QFontDatabase::systemFont(QFontDatabase::FixedFont);
-    timerFont.setPointSize(22);
+    timerFont.setPointSize(20);
     timerFont.setBold(true);
     m_replayTimerLabel->setFont(timerFont);
     m_replayTimerLabel->setAlignment(Qt::AlignCenter);
@@ -339,6 +514,7 @@ QWidget *MainWindow::buildReplayTab() {
 
     connect(m_replayStartStopBtn, &QPushButton::clicked, this, &MainWindow::onStartStopReplay);
     connect(m_replaySaveFullBtn, &QPushButton::clicked, this, &MainWindow::onSaveFullReplay);
+    connect(m_replayParallelToggleBtn, &QPushButton::clicked, this, &MainWindow::onToggleParallelRecording);
     connect(m_replaySavePartialBtn, &QPushButton::clicked, this, &MainWindow::onSavePartialReplay);
 
     return tab;
@@ -484,6 +660,29 @@ QWidget *MainWindow::buildAdvancedTab() {
 
     root->addWidget(extGroup);
 
+    auto *shortcutsGroup = new QGroupBox(
+        tr("Global Kısayollar (Çift Sigorta: D-Bus & XDG Portal)"),
+        m_advancedContent);
+    auto *shortcutsLayout = new QFormLayout(shortcutsGroup);
+
+    m_dbusStatusLabel = new QLabel(tr("Başlatılıyor..."), shortcutsGroup);
+    m_dbusStatusLabel->setWordWrap(true);
+    shortcutsLayout->addRow(tr("D-Bus Servisi:"), m_dbusStatusLabel);
+
+    m_portalStatusLabel = new QLabel(tr("XDG Portal oturumu bekleniyor..."), shortcutsGroup);
+    m_portalStatusLabel->setWordWrap(true);
+    shortcutsLayout->addRow(tr("Portal Durumu:"), m_portalStatusLabel);
+
+    m_bindShortcutsBtn = new QPushButton(
+        tr("Sistem Kısayollarını Yapılandır (BindShortcuts)"),
+        shortcutsGroup);
+    connect(m_bindShortcutsBtn, &QPushButton::clicked, this, [this]() {
+        m_portalShortcuts->bindShortcuts(PortalShortcuts::defaultShortcuts());
+    });
+    shortcutsLayout->addRow(QString(), m_bindShortcutsBtn);
+
+    root->addWidget(shortcutsGroup);
+
     auto *uiGroup = new QGroupBox(tr("Sistem Tepsisi ve Bildirimler"), m_advancedContent);
     auto *uiLayout = new QVBoxLayout(uiGroup);
     m_hideToTrayCheck = new QCheckBox(tr("Pencere kapatıldığında sistem tepsisine gizle"), uiGroup);
@@ -559,46 +758,30 @@ QWidget *MainWindow::buildAdvancedTab() {
 }
 
 QWidget *MainWindow::buildBottomLogArea() {
-    auto *box = new QWidget(this);
-    auto *layout = new QVBoxLayout(box);
-    layout->setContentsMargins(0, 0, 0, 0);
+    m_bottomLogPane = new QWidget(m_mainSplitter);
+    auto *layout = new QVBoxLayout(m_bottomLogPane);
+    layout->setContentsMargins(0, 2, 0, 0);
     layout->setSpacing(4);
 
-    auto *headerRow = new QHBoxLayout;
-    m_toggleLogBtn = new QPushButton(tr("Komut Önizleme ve Günlük (Gizle)"), box);
-    m_toggleLogBtn->setCheckable(true);
-    m_toggleLogBtn->setChecked(true);
-    headerRow->addWidget(m_toggleLogBtn);
-    headerRow->addStretch();
-    layout->addLayout(headerRow);
+    auto *headerLabel = new QLabel(tr("Canlı CLI Önizleme ve Süreç Günlüğü"), m_bottomLogPane);
+    QFont headerFont = headerLabel->font();
+    headerFont.setBold(true);
+    headerLabel->setFont(headerFont);
+    layout->addWidget(headerLabel);
 
-    m_logContainer = new QWidget(box);
-    auto *containerLayout = new QVBoxLayout(m_logContainer);
-    containerLayout->setContentsMargins(0, 0, 0, 0);
-    containerLayout->setSpacing(4);
-
-    m_cliPreviewEdit = new QLineEdit(m_logContainer);
+    m_cliPreviewEdit = new QLineEdit(m_bottomLogPane);
     m_cliPreviewEdit->setReadOnly(true);
     m_cliPreviewEdit->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-    containerLayout->addWidget(m_cliPreviewEdit);
+    layout->addWidget(m_cliPreviewEdit);
 
-    m_logView = new QPlainTextEdit(m_logContainer);
+    m_logView = new QPlainTextEdit(m_bottomLogPane);
     m_logView->setReadOnly(true);
     m_logView->setMaximumBlockCount(400);
-    m_logView->setMaximumHeight(110);
+    m_logView->setMinimumHeight(48);
     m_logView->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-    containerLayout->addWidget(m_logView);
+    layout->addWidget(m_logView, 1);
 
-    layout->addWidget(m_logContainer);
-
-    connect(m_toggleLogBtn, &QPushButton::toggled, this, [this](bool visible) {
-        m_logContainer->setVisible(visible);
-        m_toggleLogBtn->setText(visible
-            ? tr("Komut Önizleme ve Günlük (Gizle)")
-            : tr("Komut Önizleme ve Günlük (Göster)"));
-    });
-
-    return box;
+    return m_bottomLogPane;
 }
 
 void MainWindow::closeEvent(QCloseEvent *event) {
@@ -631,6 +814,14 @@ void MainWindow::onInfoReady(const GsrCapabilities &caps) {
     updateCaptureOptionVisibility();
     updateYuv444Hint();
     updateLiveCliPreview();
+
+    if (caps.displayServer == DisplayServer::Wayland && !m_portalShortcuts->isSessionActive()) {
+        m_portalShortcuts->initialize();
+    } else if (caps.displayServer == DisplayServer::X11 && !m_portalShortcuts->isSessionActive()) {
+        m_portalStatusLabel->setText(
+            tr("X11 oturumu algılandı. Global kısayollar için KDE Özel Kısayollar üzerinden "
+               "org.findowry.gsrqt D-Bus metodlarını kullanabilirsiniz."));
+    }
 
     statusBar()->showMessage(tr("Hazır (%1, %2)").arg(caps.vendorDisplayName(), caps.displayServerName()), 4000);
 }
@@ -711,6 +902,23 @@ void MainWindow::onSavePartialReplay() {
     m_recorder->saveReplay(m_replayPartialSecondsSpin->value(), std::nullopt);
 }
 
+void MainWindow::onToggleParallelRecording() {
+    m_recorder->toggleParallelRecording();
+}
+
+void MainWindow::onSmartToggleRecordingOrReplay() {
+    const auto st = m_recorder->state();
+    if (st == RecorderController::State::Replaying) {
+        onStartStopReplay();
+    } else if (st == RecorderController::State::Recording || st == RecorderController::State::Paused) {
+        onStartStopRecording();
+    } else if (m_tabs && m_tabs->currentIndex() == 1) {
+        onStartStopReplay();
+    } else {
+        onStartStopRecording();
+    }
+}
+
 void MainWindow::onRecorderStateChanged(RecorderController::State state) {
     m_tray->setState(state, m_recorder->elapsedSeconds());
     updateUiLockForState(state);
@@ -759,6 +967,24 @@ void MainWindow::onReplaySaved(const QString &filePath) {
     }
 }
 
+void MainWindow::onParallelRecordingChanged(bool active, const QString &savedFilePath) {
+    if (active) {
+        m_replayParallelToggleBtn->setText(tr("Paralel Kaydı Durdur (-ro)"));
+        appendLogLine(tr("Parallel recording started (-ro)."));
+        statusBar()->showMessage(tr("Replay içi paralel kayıt devam ediyor (-ro)"), 4000);
+    } else {
+        m_replayParallelToggleBtn->setText(tr("Paralel Kaydı Başlat (-ro)"));
+        if (!savedFilePath.isEmpty()) {
+            const QString msg = tr("Paralel kayıt kaydedildi: %1").arg(savedFilePath);
+            appendLogLine(msg);
+            statusBar()->showMessage(msg, 5000);
+            if (m_notifySavedCheck->isChecked()) {
+                m_tray->showNotification(tr("GPU Screen Recorder Qt"), msg);
+            }
+        }
+    }
+}
+
 void MainWindow::onRecordingFinished(const QString &filePath, bool success, const QString &message) {
     appendLogLine(message);
     statusBar()->showMessage(message, 6000);
@@ -800,6 +1026,192 @@ void MainWindow::onErrorOccurred(const QString &message) {
     if (m_recorder->state() == RecorderController::State::Idle) {
         QMessageBox::warning(this, tr("GPU Screen Recorder Qt"), message);
     }
+}
+
+void MainWindow::onPortalSessionReady(bool ok, const QString &error) {
+    if (ok) {
+        m_portalStatusLabel->setText(tr("Portal oturumu açık; tanımlı kısayollar sorgulanıyor..."));
+    } else {
+        m_portalStatusLabel->setText(tr("Portal kullanılamıyor: %1").arg(error));
+        appendLogLine(tr("PortalShortcuts: %1").arg(error));
+    }
+}
+
+void MainWindow::onPortalShortcutsUpdated(const QVector<PortalShortcutInfo> &shortcuts) {
+    if (shortcuts.isEmpty()) {
+        m_portalStatusLabel->setText(
+            tr("Portal oturumu aktif. Henüz atanmış kısayol yok; 'Sistem Kısayollarını Yapılandır' butonunu kullanın."));
+        return;
+    }
+
+    QStringList parts;
+    for (const PortalShortcutInfo &info : shortcuts) {
+        const QString trig = info.triggerDescription.isEmpty()
+            ? tr("Atanmamış")
+            : info.triggerDescription;
+        parts.append(QStringLiteral("%1 (%2)").arg(info.id, trig));
+    }
+    m_portalStatusLabel->setText(tr("Aktif portal kısayolları: %1").arg(parts.join(QStringLiteral(" | "))));
+}
+
+void MainWindow::onPortalShortcutTriggered(const QString &shortcutId) {
+    appendLogLine(tr("Portal kısayolu tetiklendi: %1").arg(shortcutId));
+    if (shortcutId == QLatin1String("toggle_recording")) {
+        onSmartToggleRecordingOrReplay();
+    } else if (shortcutId == QLatin1String("toggle_pause")) {
+        onPauseResumeRecording();
+    } else if (shortcutId == QLatin1String("save_replay")) {
+        onSaveFullReplay();
+    } else if (shortcutId == QLatin1String("save_replay_30s")) {
+        m_recorder->saveReplay(30, std::nullopt);
+    } else if (shortcutId == QLatin1String("toggle_parallel_recording")) {
+        onToggleParallelRecording();
+    }
+}
+
+void MainWindow::onPortalError(const QString &error) {
+    m_portalStatusLabel->setText(error);
+    appendLogLine(tr("PortalShortcuts error: %1").arg(error));
+    statusBar()->showMessage(error, 5000);
+}
+
+void MainWindow::onOpenOutputFolder() {
+    QString dirPath = (m_tabs && m_tabs->currentIndex() == 1)
+        ? m_replayDirEdit->text().trimmed()
+        : m_recordDirEdit->text().trimmed();
+    if (dirPath.isEmpty()) {
+        dirPath = AppConfig::defaultOutputDirectory();
+    }
+    QDir().mkpath(dirPath);
+    if (!QDesktopServices::openUrl(QUrl::fromLocalFile(dirPath))) {
+        statusBar()->showMessage(tr("Klasör açılamadı: %1").arg(dirPath), 4000);
+    }
+}
+
+void MainWindow::onExportConfig() {
+    const QString filePath = QFileDialog::getSaveFileName(
+        this,
+        tr("Ayarları Dışa Aktar"),
+        AppConfig::defaultOutputDirectory() + QStringLiteral("/gsr-qt-config.json"),
+        tr("JSON Dosyaları (*.json);;Tümü (*)"));
+    if (filePath.isEmpty())
+        return;
+
+    const AppConfig cfg = collectConfigFromUi();
+    QString err;
+    if (!cfg.save(filePath, &err)) {
+        QMessageBox::warning(this, tr("Dışa Aktarma Hatası"), err);
+        return;
+    }
+    statusBar()->showMessage(tr("Ayarlar dışa aktarıldı: %1").arg(filePath), 4000);
+}
+
+void MainWindow::onImportConfig() {
+    if (m_recorder->isActive()) {
+        QMessageBox::information(this, tr("Ayarları İçe Aktar"),
+                                 tr("Kayıt veya replay aktifken ayarlar içe aktarılamaz."));
+        return;
+    }
+
+    const QString filePath = QFileDialog::getOpenFileName(
+        this,
+        tr("Ayarları İçe Aktar"),
+        QDir::homePath(),
+        tr("JSON Dosyaları (*.json);;Tümü (*)"));
+    if (filePath.isEmpty())
+        return;
+
+    QFile file(filePath);
+    if (!file.open(QIODevice::ReadOnly)) {
+        QMessageBox::warning(this, tr("İçe Aktarma Hatası"),
+                             tr("Dosya açılamadı: %1").arg(file.errorString()));
+        return;
+    }
+
+    QJsonParseError parseError;
+    const QJsonDocument doc = QJsonDocument::fromJson(file.readAll(), &parseError);
+    if (parseError.error != QJsonParseError::NoError || !doc.isObject()) {
+        QMessageBox::warning(this, tr("İçe Aktarma Hatası"),
+                             tr("Geçersiz JSON dosyası: %1").arg(parseError.errorString()));
+        return;
+    }
+
+    m_config = AppConfig::fromJson(doc.object());
+    m_logSplitterRatio = m_config.ui.logSplitterRatio;
+    applyConfigToUi(m_config);
+    updateCaptureOptionVisibility();
+    updateBitrateModeVisibility();
+    updateYuv444Hint();
+    updateLiveCliPreview();
+    saveCurrentConfig();
+    applySplitterRatio();
+
+    statusBar()->showMessage(tr("Ayarlar içe aktarıldı: %1").arg(filePath), 4000);
+}
+
+void MainWindow::onResetToDefaults() {
+    if (m_recorder->isActive()) {
+        QMessageBox::information(this, tr("Varsayılan Ayarlara Sıfırla"),
+                                 tr("Kayıt veya replay aktifken ayarlar sıfırlanamaz."));
+        return;
+    }
+
+    const auto answer = QMessageBox::question(
+        this,
+        tr("Varsayılan Ayarlara Sıfırla"),
+        tr("Tüm kayıt, ses, gelişmiş ve arayüz ayarları varsayılanlara sıfırlansın mı?"),
+        QMessageBox::Yes | QMessageBox::No,
+        QMessageBox::No);
+
+    if (answer != QMessageBox::Yes)
+        return;
+
+    m_config = AppConfig::createDefault();
+    if (!m_caps.monitors.isEmpty()) {
+        m_config.capture.target = m_caps.monitors.first().name;
+    } else if (m_caps.supportsPortal) {
+        m_config.capture.target = QStringLiteral("portal");
+    }
+
+    m_logSplitterRatio = m_config.ui.logSplitterRatio;
+    applyConfigToUi(m_config);
+    updateCaptureOptionVisibility();
+    updateBitrateModeVisibility();
+    updateYuv444Hint();
+    updateLiveCliPreview();
+    saveCurrentConfig();
+    applySplitterRatio();
+
+    statusBar()->showMessage(tr("Ayarlar varsayılanlara sıfırlandı."), 4000);
+}
+
+void MainWindow::onToggleLogPanel(bool visible) {
+    if (!m_bottomLogPane)
+        return;
+    m_bottomLogPane->setVisible(visible);
+    if (visible) {
+        QTimer::singleShot(0, this, &MainWindow::applySplitterRatio);
+    }
+}
+
+void MainWindow::onShowAbout() {
+    const QString cliVer = m_caps.gsrVersion.isEmpty()
+        ? tr("Bilinmiyor (--info alınamadı)")
+        : m_caps.gsrVersion;
+
+    const QString text = tr(
+        "<h3>GPU Screen Recorder Qt (gsr-qt)</h3>"
+        "<p>Sürüm: <b>%1</b></p>"
+        "<p><code>gpu-screen-recorder</code> çekirdek CLI için modern C++20 / Qt6 Widgets arayüzü.</p>"
+        "<p><b>Çekirdek CLI Sürümü:</b> %2 (%3, %4)</p>"
+        "<p><b>GitHub Deposu:</b> <a href=\"%5\">%5</a></p>")
+        .arg(QCoreApplication::applicationVersion(),
+             cliVer,
+             m_caps.vendorDisplayName(),
+             m_caps.displayServerName(),
+             QLatin1String(kGitHubRepoUrl));
+
+    QMessageBox::about(this, tr("gsr-qt Hakkında"), text);
 }
 
 void MainWindow::onToggleWindowRequested() {
@@ -884,6 +1296,14 @@ void MainWindow::applyConfigToUi(const AppConfig &config) {
     m_notifyStopCheck->setChecked(config.ui.notifyOnStop);
     m_notifySavedCheck->setChecked(config.ui.notifyOnSaved);
 
+    if (m_toggleLogPanelAction) {
+        const QSignalBlocker blocker(m_toggleLogPanelAction);
+        m_toggleLogPanelAction->setChecked(config.ui.showLogPanel);
+    }
+    if (m_bottomLogPane) {
+        m_bottomLogPane->setVisible(config.ui.showLogPanel);
+    }
+
     m_suppressPreviewUpdate = false;
 }
 
@@ -947,6 +1367,8 @@ AppConfig MainWindow::collectConfigFromUi() const {
     cfg.ui.notifyOnStart = m_notifyStartCheck->isChecked();
     cfg.ui.notifyOnStop = m_notifyStopCheck->isChecked();
     cfg.ui.notifyOnSaved = m_notifySavedCheck->isChecked();
+    cfg.ui.showLogPanel = m_toggleLogPanelAction ? m_toggleLogPanelAction->isChecked() : true;
+    cfg.ui.logSplitterRatio = std::clamp(m_logSplitterRatio, 0.20, 0.95);
 
     return cfg;
 }
@@ -957,6 +1379,16 @@ void MainWindow::saveCurrentConfig() {
     if (!m_config.save(AppConfig::defaultConfigFilePath(), &err)) {
         appendLogLine(err);
     }
+}
+
+void MainWindow::applySplitterRatio() {
+    if (!m_mainSplitter || !m_bottomLogPane || !m_bottomLogPane->isVisible())
+        return;
+
+    const int total = qMax(240, m_mainSplitter->height());
+    const int topHeight = qRound(static_cast<double>(total) * std::clamp(m_logSplitterRatio, 0.20, 0.95));
+    const int bottomHeight = qMax(60, total - topHeight);
+    m_mainSplitter->setSizes({topHeight, bottomHeight});
 }
 
 void MainWindow::populateCaptureTargets(const QString &preferredTarget) {
@@ -1113,6 +1545,18 @@ void MainWindow::updateUiLockForState(RecorderController::State state) {
     m_replaySettingsGroup->setEnabled(idle);
     m_audioTab->setEnabled(idle);
     m_advancedContent->setEnabled(idle);
+    if (m_importConfigAction)
+        m_importConfigAction->setEnabled(idle);
+    if (m_resetConfigAction)
+        m_resetConfigAction->setEnabled(idle);
+
+    auto setReplaySaveEnabled = [this](bool enabled) {
+        m_replaySaveFullBtn->setEnabled(enabled);
+        m_replaySavePartialBtn->setEnabled(enabled);
+        for (QPushButton *btn : m_replayQuickSaveButtons) {
+            btn->setEnabled(enabled);
+        }
+    };
 
     if (idle) {
         m_recordStartStopBtn->setText(tr("Kaydı Başlat"));
@@ -1122,14 +1566,15 @@ void MainWindow::updateUiLockForState(RecorderController::State state) {
 
         m_replayStartStopBtn->setText(tr("Replay Başlat"));
         m_replayStartStopBtn->setEnabled(true);
-        m_replaySaveFullBtn->setEnabled(false);
-        m_replaySavePartialBtn->setEnabled(false);
+        setReplaySaveEnabled(false);
+        m_replayParallelToggleBtn->setText(tr("Paralel Kaydı Başlat (-ro)"));
+        m_replayParallelToggleBtn->setEnabled(false);
     } else if (transitioning) {
         m_recordStartStopBtn->setEnabled(false);
         m_recordPauseBtn->setEnabled(false);
         m_replayStartStopBtn->setEnabled(false);
-        m_replaySaveFullBtn->setEnabled(false);
-        m_replaySavePartialBtn->setEnabled(false);
+        setReplaySaveEnabled(false);
+        m_replayParallelToggleBtn->setEnabled(false);
     } else if (recActive) {
         m_recordStartStopBtn->setText(tr("Kaydı Durdur"));
         m_recordStartStopBtn->setEnabled(true);
@@ -1137,16 +1582,19 @@ void MainWindow::updateUiLockForState(RecorderController::State state) {
         m_recordPauseBtn->setEnabled(true);
 
         m_replayStartStopBtn->setEnabled(false);
-        m_replaySaveFullBtn->setEnabled(false);
-        m_replaySavePartialBtn->setEnabled(false);
+        setReplaySaveEnabled(false);
+        m_replayParallelToggleBtn->setEnabled(false);
     } else if (replayActive) {
         m_recordStartStopBtn->setEnabled(false);
         m_recordPauseBtn->setEnabled(false);
 
         m_replayStartStopBtn->setText(tr("Replay Durdur"));
         m_replayStartStopBtn->setEnabled(true);
-        m_replaySaveFullBtn->setEnabled(true);
-        m_replaySavePartialBtn->setEnabled(true);
+        setReplaySaveEnabled(true);
+        m_replayParallelToggleBtn->setEnabled(m_recorder->hasParallelRecordDir());
+        m_replayParallelToggleBtn->setText(m_recorder->isParallelRecordingActive()
+            ? tr("Paralel Kaydı Durdur (-ro)")
+            : tr("Paralel Kaydı Başlat (-ro)"));
     }
 }
 

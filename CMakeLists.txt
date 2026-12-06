@@ -19,6 +19,10 @@ add_library(gsr_qt_core STATIC
     src/core/CommandBuilder.cpp
     src/core/RecorderController.h
     src/core/RecorderController.cpp
+    src/desktop/DbusControlAdaptor.h
+    src/desktop/DbusControlAdaptor.cpp
+    src/desktop/PortalShortcuts.h
+    src/desktop/PortalShortcuts.cpp
 )
 
 target_include_directories(gsr_qt_core PUBLIC
@@ -28,6 +32,7 @@ target_include_directories(gsr_qt_core PUBLIC
 target_link_libraries(gsr_qt_core PUBLIC
     Qt6::Core
     Qt6::Network
+    Qt6::DBus
 )
 
 target_compile_options(gsr_qt_core PRIVATE
@@ -58,10 +63,6 @@ target_compile_options(gsr-qt PRIVATE
 )
 
 install(TARGETS gsr-qt RUNTIME DESTINATION bin)
-install(FILES resources/icons/gsr-app.svg
-    DESTINATION share/icons/hicolor/scalable/apps
-    RENAME gsr-qt.svg
-)
 
 enable_testing()
 
@@ -94,3 +95,4 @@ target_compile_definitions(tst_command_builder PRIVATE
 )
 
 gsr_add_unit_test(tst_recorder_controller tests/tst_recorder_controller.cpp)
+gsr_add_unit_test(tst_portal_shortcuts tests/tst_portal_shortcuts.cpp)

@@ -1,0 +1,478 @@
+#include "PortalShortcuts.h"
+
+#include <QDBusError>
+#include <QDBusMessage>
+#include <QDBusMetaType>
+#include <QDBusPendingCall>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
+#include <QRandomGenerator>
+
+#include <mutex>
+
+namespace gsr {
+
+namespace {
+
+constexpr const char *kPortalService = "org.freedesktop.portal.Desktop";
+constexpr const char *kPortalPath = "/org/freedesktop/portal/desktop";
+constexpr const char *kGlobalShortcutsIface = "org.freedesktop.portal.GlobalShortcuts";
+constexpr const char *kRequestIface = "org.freedesktop.portal.Request";
+constexpr const char *kSessionIface = "org.freedesktop.portal.Session";
+
+QString randomAlnum(int len) {
+    static constexpr char kChars[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+    QString out;
+    out.resize(len);
+    for (int i = 0; i < len; ++i) {
+        out[i] = QLatin1Char(kChars[QRandomGenerator::global()->bounded(62)]);
+    }
+    return out;
+}
+
+} // namespace
+
+QDBusArgument &operator<<(QDBusArgument &arg, const PortalShortcutEntry &entry) {
+    arg.beginStructure();
+    arg << entry.id << entry.properties;
+    arg.endStructure();
+    return arg;
+}
+
+const QDBusArgument &operator>>(const QDBusArgument &arg, PortalShortcutEntry &entry) {
+    arg.beginStructure();
+    arg >> entry.id >> entry.properties;
+    arg.endStructure();
+    return arg;
+}
+
+void PortalShortcuts::registerMetaTypes() {
+    static std::once_flag once;
+    std::call_once(once, []() {
+        qDBusRegisterMetaType<PortalShortcutEntry>();
+        qDBusRegisterMetaType<PortalShortcutList>();
+        qRegisterMetaType<PortalShortcutInfo>();
+        qRegisterMetaType<QVector<PortalShortcutInfo>>();
+    });
+}
+
+PortalShortcuts::PortalShortcuts(QObject *parent, const QDBusConnection &bus)
+    : QObject(parent)
+    , m_bus(bus)
+    , m_randomSuffix(randomAlnum(12)) {
+    registerMetaTypes();
+}
+
+PortalShortcuts::~PortalShortcuts() {
+    deinit();
+}
+
+QString PortalShortcuts::predictRequestObjectPath(const QString &baseService,
+                                                  const QString &handleToken) {
+    QString sender = baseService;
+    if (sender.startsWith(QLatin1Char(':'))) {
+        sender.remove(0, 1);
+    }
+    sender.replace(QLatin1Char('.'), QLatin1Char('_'));
+    return QStringLiteral("/org/freedesktop/portal/desktop/request/%1/%2").arg(sender, handleToken);
+}
+
+PortalShortcutList PortalShortcuts::buildBindEntries(const QVector<PortalBindSpec> &specs) {
+    PortalShortcutList list;
+    list.reserve(specs.size());
+    for (const PortalBindSpec &spec : specs) {
+        PortalShortcutEntry entry;
+        entry.id = spec.id;
+        entry.properties.insert(QStringLiteral("description"), spec.description);
+        if (!spec.preferredTrigger.isEmpty()) {
+            entry.properties.insert(QStringLiteral("preferred_trigger"), spec.preferredTrigger);
+        }
+        list.append(entry);
+    }
+    return list;
+}
+
+QVector<PortalShortcutInfo> PortalShortcuts::extractShortcutInfos(const PortalShortcutList &entries) {
+    QVector<PortalShortcutInfo> infos;
+    infos.reserve(entries.size());
+    for (const PortalShortcutEntry &entry : entries) {
+        PortalShortcutInfo info;
+        info.id = entry.id;
+        info.description = entry.properties.value(QStringLiteral("description")).toString();
+        info.triggerDescription = entry.properties.value(QStringLiteral("trigger_description")).toString();
+        infos.append(info);
+    }
+    return infos;
+}
+
+QVector<PortalShortcutInfo> PortalShortcuts::extractShortcutsFromResults(const QVariantMap &results) {
+    const QVariant shortcutsVar = results.value(QStringLiteral("shortcuts"));
+    if (!shortcutsVar.isValid()) {
+        return {};
+    }
+
+    PortalShortcutList entries;
+    if (shortcutsVar.canConvert<PortalShortcutList>()) {
+        entries = shortcutsVar.value<PortalShortcutList>();
+    } else if (shortcutsVar.userType() == qMetaTypeId<QDBusArgument>()) {
+        const QDBusArgument arg = shortcutsVar.value<QDBusArgument>();
+        arg >> entries;
+    }
+    return extractShortcutInfos(entries);
+}
+
+QVector<PortalBindSpec> PortalShortcuts::defaultShortcuts() {
+    return {
+        {QStringLiteral("toggle_recording"),
+         QStringLiteral("Start or stop GPU Screen Recorder"),
+         QStringLiteral("ALT+1")},
+        {QStringLiteral("toggle_pause"),
+         QStringLiteral("Pause or resume active recording"),
+         QStringLiteral("ALT+2")},
+        {QStringLiteral("save_replay"),
+         QStringLiteral("Save full replay buffer"),
+         QStringLiteral("ALT+3")},
+        {QStringLiteral("save_replay_30s"),
+         QStringLiteral("Save last 30 seconds of replay buffer"),
+         QStringLiteral("ALT+4")},
+        {QStringLiteral("toggle_parallel_recording"),
+         QStringLiteral("Start or stop parallel recording (-ro) during replay"),
+         QString()}
+    };
+}
+
+bool PortalShortcuts::isSessionActive() const {
+    return m_sessionActive;
+}
+
+QString PortalShortcuts::sessionHandle() const {
+    return m_sessionHandle;
+}
+
+QString PortalShortcuts::generateHandleToken() {
+    return QStringLiteral("gsr_qt_handle_%1_%2").arg(m_randomSuffix).arg(m_handleCounter++);
+}
+
+bool PortalShortcuts::connectRequestResponse(const QString &requestPath, const char *slotName) {
+    return m_bus.connect(
+        QLatin1String(kPortalService),
+        requestPath,
+        QLatin1String(kRequestIface),
+        QStringLiteral("Response"),
+        this,
+        slotName);
+}
+
+void PortalShortcuts::disconnectRequestResponse(const QString &requestPath, const char *slotName) {
+    if (requestPath.isEmpty())
+        return;
+    m_bus.disconnect(
+        QLatin1String(kPortalService),
+        requestPath,
+        QLatin1String(kRequestIface),
+        QStringLiteral("Response"),
+        this,
+        slotName);
+}
+
+bool PortalShortcuts::subscribePortalSignals() {
+    if (m_portalSignalsSubscribed)
+        return true;
+
+    const bool okDeactivated = m_bus.connect(
+        QLatin1String(kPortalService),
+        QLatin1String(kPortalPath),
+        QLatin1String(kGlobalShortcutsIface),
+        QStringLiteral("Deactivated"),
+        this,
+        SLOT(onPortalDeactivated(QDBusObjectPath,QString,qulonglong,QVariantMap)));
+
+    const bool okChanged = m_bus.connect(
+        QLatin1String(kPortalService),
+        QLatin1String(kPortalPath),
+        QLatin1String(kGlobalShortcutsIface),
+        QStringLiteral("ShortcutsChanged"),
+        this,
+        SLOT(onPortalShortcutsChanged(QDBusObjectPath,gsr::PortalShortcutList)));
+
+    m_portalSignalsSubscribed = okDeactivated && okChanged;
+    return m_portalSignalsSubscribed;
+}
+
+void PortalShortcuts::initialize() {
+    if (m_sessionActive) {
+        emit sessionReady(true, QString());
+        return;
+    }
+    if (m_initializing) {
+        return;
+    }
+    if (!m_bus.isConnected()) {
+        const QString err = QStringLiteral("Session D-Bus is not connected.");
+        emit sessionReady(false, err);
+        emit portalError(err);
+        return;
+    }
+
+    m_initializing = true;
+
+    const QString handleToken = generateHandleToken();
+    const QString predictedPath = predictRequestObjectPath(m_bus.baseService(), handleToken);
+    m_createSessionRequestPath = predictedPath;
+    connectRequestResponse(predictedPath, SLOT(onCreateSessionResponse(uint,QVariantMap)));
+
+    QVariantMap options;
+    options.insert(QStringLiteral("handle_token"), handleToken);
+    options.insert(QStringLiteral("session_handle_token"), QStringLiteral("gsr_qt_shortcuts"));
+
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        QLatin1String(kPortalService),
+        QLatin1String(kPortalPath),
+        QLatin1String(kGlobalShortcutsIface),
+        QStringLiteral("CreateSession"));
+    msg << options;
+
+    auto *watcher = new QDBusPendingCallWatcher(m_bus.asyncCall(msg, 3000), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, predictedPath](QDBusPendingCallWatcher *w) {
+        w->deleteLater();
+        const QDBusPendingReply<QDBusObjectPath> reply = *w;
+        if (reply.isError()) {
+            m_initializing = false;
+            disconnectRequestResponse(m_createSessionRequestPath, SLOT(onCreateSessionResponse(uint,QVariantMap)));
+            m_createSessionRequestPath.clear();
+            const QString err = QStringLiteral("GlobalShortcuts CreateSession failed: %1").arg(reply.error().message());
+            emit sessionReady(false, err);
+            emit portalError(err);
+            return;
+        }
+
+        const QString actualPath = reply.value().path();
+        if (!actualPath.isEmpty() && actualPath != predictedPath) {
+            disconnectRequestResponse(predictedPath, SLOT(onCreateSessionResponse(uint,QVariantMap)));
+            m_createSessionRequestPath = actualPath;
+            connectRequestResponse(actualPath, SLOT(onCreateSessionResponse(uint,QVariantMap)));
+        }
+    });
+}
+
+void PortalShortcuts::onCreateSessionResponse(uint response, const QVariantMap &results) {
+    m_initializing = false;
+    disconnectRequestResponse(m_createSessionRequestPath, SLOT(onCreateSessionResponse(uint,QVariantMap)));
+    m_createSessionRequestPath.clear();
+
+    if (response != 0) {
+        const QString err = QStringLiteral("GlobalShortcuts CreateSession declined (code %1).").arg(response);
+        emit sessionReady(false, err);
+        emit portalError(err);
+        return;
+    }
+
+    QString handle;
+    const QVariant handleVar = results.value(QStringLiteral("session_handle"));
+    if (handleVar.canConvert<QDBusObjectPath>()) {
+        handle = handleVar.value<QDBusObjectPath>().path();
+    }
+    if (handle.isEmpty()) {
+        handle = handleVar.toString();
+    }
+
+    if (handle.isEmpty()) {
+        const QString err = QStringLiteral("GlobalShortcuts CreateSession returned empty session_handle.");
+        emit sessionReady(false, err);
+        emit portalError(err);
+        return;
+    }
+
+    m_sessionHandle = handle;
+    m_sessionActive = true;
+    subscribePortalSignals();
+
+    emit sessionReady(true, QString());
+    listShortcuts();
+
+    if (m_hasPendingBind) {
+        const auto specs = m_pendingBindSpecs;
+        const QString parentWin = m_pendingBindParentWindow;
+        m_hasPendingBind = false;
+        m_pendingBindSpecs.clear();
+        m_pendingBindParentWindow.clear();
+        bindShortcuts(specs, parentWin);
+    }
+}
+
+void PortalShortcuts::listShortcuts() {
+    if (!m_sessionActive || m_sessionHandle.isEmpty())
+        return;
+
+    disconnectRequestResponse(m_listShortcutsRequestPath, SLOT(onListShortcutsResponse(uint,QVariantMap)));
+    const QString handleToken = generateHandleToken();
+    const QString predictedPath = predictRequestObjectPath(m_bus.baseService(), handleToken);
+    m_listShortcutsRequestPath = predictedPath;
+    connectRequestResponse(predictedPath, SLOT(onListShortcutsResponse(uint,QVariantMap)));
+
+    QVariantMap options;
+    options.insert(QStringLiteral("handle_token"), handleToken);
+
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        QLatin1String(kPortalService),
+        QLatin1String(kPortalPath),
+        QLatin1String(kGlobalShortcutsIface),
+        QStringLiteral("ListShortcuts"));
+    msg << QVariant::fromValue(QDBusObjectPath(m_sessionHandle)) << options;
+
+    auto *watcher = new QDBusPendingCallWatcher(m_bus.asyncCall(msg, 3000), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, predictedPath](QDBusPendingCallWatcher *w) {
+        w->deleteLater();
+        const QDBusPendingReply<QDBusObjectPath> reply = *w;
+        if (reply.isError()) {
+            disconnectRequestResponse(m_listShortcutsRequestPath, SLOT(onListShortcutsResponse(uint,QVariantMap)));
+            m_listShortcutsRequestPath.clear();
+            emit portalError(QStringLiteral("ListShortcuts failed: %1").arg(reply.error().message()));
+            return;
+        }
+
+        const QString actualPath = reply.value().path();
+        if (!actualPath.isEmpty() && actualPath != predictedPath) {
+            disconnectRequestResponse(predictedPath, SLOT(onListShortcutsResponse(uint,QVariantMap)));
+            m_listShortcutsRequestPath = actualPath;
+            connectRequestResponse(actualPath, SLOT(onListShortcutsResponse(uint,QVariantMap)));
+        }
+    });
+}
+
+void PortalShortcuts::onListShortcutsResponse(uint response, const QVariantMap &results) {
+    disconnectRequestResponse(m_listShortcutsRequestPath, SLOT(onListShortcutsResponse(uint,QVariantMap)));
+    m_listShortcutsRequestPath.clear();
+
+    if (response != 0)
+        return;
+
+    emit shortcutsUpdated(extractShortcutsFromResults(results));
+}
+
+void PortalShortcuts::bindShortcuts(const QVector<PortalBindSpec> &specs, const QString &parentWindow) {
+    if (!m_sessionActive || m_sessionHandle.isEmpty()) {
+        m_hasPendingBind = true;
+        m_pendingBindSpecs = specs;
+        m_pendingBindParentWindow = parentWindow;
+        initialize();
+        return;
+    }
+
+    disconnectRequestResponse(m_bindShortcutsRequestPath, SLOT(onBindShortcutsResponse(uint,QVariantMap)));
+    const QString handleToken = generateHandleToken();
+    const QString predictedPath = predictRequestObjectPath(m_bus.baseService(), handleToken);
+    m_bindShortcutsRequestPath = predictedPath;
+    connectRequestResponse(predictedPath, SLOT(onBindShortcutsResponse(uint,QVariantMap)));
+
+    QVariantMap options;
+    options.insert(QStringLiteral("handle_token"), handleToken);
+
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        QLatin1String(kPortalService),
+        QLatin1String(kPortalPath),
+        QLatin1String(kGlobalShortcutsIface),
+        QStringLiteral("BindShortcuts"));
+    msg << QVariant::fromValue(QDBusObjectPath(m_sessionHandle))
+        << QVariant::fromValue(buildBindEntries(specs))
+        << parentWindow
+        << options;
+
+    auto *watcher = new QDBusPendingCallWatcher(m_bus.asyncCall(msg, 30000), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, predictedPath](QDBusPendingCallWatcher *w) {
+        w->deleteLater();
+        const QDBusPendingReply<QDBusObjectPath> reply = *w;
+        if (reply.isError()) {
+            disconnectRequestResponse(m_bindShortcutsRequestPath, SLOT(onBindShortcutsResponse(uint,QVariantMap)));
+            m_bindShortcutsRequestPath.clear();
+            emit portalError(QStringLiteral("BindShortcuts failed: %1").arg(reply.error().message()));
+            return;
+        }
+
+        const QString actualPath = reply.value().path();
+        if (!actualPath.isEmpty() && actualPath != predictedPath) {
+            disconnectRequestResponse(predictedPath, SLOT(onBindShortcutsResponse(uint,QVariantMap)));
+            m_bindShortcutsRequestPath = actualPath;
+            connectRequestResponse(actualPath, SLOT(onBindShortcutsResponse(uint,QVariantMap)));
+        }
+    });
+}
+
+void PortalShortcuts::onBindShortcutsResponse(uint response, const QVariantMap &results) {
+    disconnectRequestResponse(m_bindShortcutsRequestPath, SLOT(onBindShortcutsResponse(uint,QVariantMap)));
+    m_bindShortcutsRequestPath.clear();
+
+    if (response != 0) {
+        if (response == 1) {
+            emit portalError(QStringLiteral("Sistem kısayol yapılandırması kullanıcı tarafından iptal edildi."));
+        } else {
+            emit portalError(QStringLiteral("BindShortcuts başarısız oldu (kod %1).").arg(response));
+        }
+        return;
+    }
+
+    emit shortcutsUpdated(extractShortcutsFromResults(results));
+}
+
+void PortalShortcuts::onPortalDeactivated(const QDBusObjectPath &sessionHandle,
+                                          const QString &shortcutId,
+                                          qulonglong timestamp,
+                                          const QVariantMap &options) {
+    Q_UNUSED(timestamp);
+    Q_UNUSED(options);
+    if (m_sessionActive && sessionHandle.path() == m_sessionHandle) {
+        emit shortcutTriggered(shortcutId);
+    }
+}
+
+void PortalShortcuts::onPortalShortcutsChanged(const QDBusObjectPath &sessionHandle,
+                                               const PortalShortcutList &shortcuts) {
+    if (m_sessionActive && sessionHandle.path() == m_sessionHandle) {
+        emit shortcutsUpdated(extractShortcutInfos(shortcuts));
+    }
+}
+
+void PortalShortcuts::deinit() {
+    disconnectRequestResponse(m_createSessionRequestPath, SLOT(onCreateSessionResponse(uint,QVariantMap)));
+    disconnectRequestResponse(m_listShortcutsRequestPath, SLOT(onListShortcutsResponse(uint,QVariantMap)));
+    disconnectRequestResponse(m_bindShortcutsRequestPath, SLOT(onBindShortcutsResponse(uint,QVariantMap)));
+    m_createSessionRequestPath.clear();
+    m_listShortcutsRequestPath.clear();
+    m_bindShortcutsRequestPath.clear();
+
+    if (m_portalSignalsSubscribed) {
+        m_bus.disconnect(
+            QLatin1String(kPortalService),
+            QLatin1String(kPortalPath),
+            QLatin1String(kGlobalShortcutsIface),
+            QStringLiteral("Deactivated"),
+            this,
+            SLOT(onPortalDeactivated(QDBusObjectPath,QString,qulonglong,QVariantMap)));
+        m_bus.disconnect(
+            QLatin1String(kPortalService),
+            QLatin1String(kPortalPath),
+            QLatin1String(kGlobalShortcutsIface),
+            QStringLiteral("ShortcutsChanged"),
+            this,
+            SLOT(onPortalShortcutsChanged(QDBusObjectPath,gsr::PortalShortcutList)));
+        m_portalSignalsSubscribed = false;
+    }
+
+    if (m_sessionActive && !m_sessionHandle.isEmpty() && m_bus.isConnected()) {
+        QDBusMessage closeMsg = QDBusMessage::createMethodCall(
+            QLatin1String(kPortalService),
+            m_sessionHandle,
+            QLatin1String(kSessionIface),
+            QStringLiteral("Close"));
+        m_bus.send(closeMsg);
+    }
+
+    m_initializing = false;
+    m_sessionActive = false;
+    m_sessionHandle.clear();
+    m_hasPendingBind = false;
+    m_pendingBindSpecs.clear();
+    m_pendingBindParentWindow.clear();
+}
+
+} // namespace gsr

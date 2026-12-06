@@ -181,6 +181,8 @@ QJsonObject AppConfig::toJson() const {
     uiObj.insert(QStringLiteral("notifyOnStart"), ui.notifyOnStart);
     uiObj.insert(QStringLiteral("notifyOnStop"), ui.notifyOnStop);
     uiObj.insert(QStringLiteral("notifyOnSaved"), ui.notifyOnSaved);
+    uiObj.insert(QStringLiteral("showLogPanel"), ui.showLogPanel);
+    uiObj.insert(QStringLiteral("logSplitterRatio"), ui.logSplitterRatio);
 
     QJsonObject root;
     root.insert(QStringLiteral("schemaVersion"), schemaVersion);
@@ -350,6 +352,8 @@ AppConfig AppConfig::fromJson(const QJsonObject &root) {
         config.ui.notifyOnStart = readBool(obj, QStringLiteral("notifyOnStart"), config.ui.notifyOnStart);
         config.ui.notifyOnStop = readBool(obj, QStringLiteral("notifyOnStop"), config.ui.notifyOnStop);
         config.ui.notifyOnSaved = readBool(obj, QStringLiteral("notifyOnSaved"), config.ui.notifyOnSaved);
+        config.ui.showLogPanel = readBool(obj, QStringLiteral("showLogPanel"), config.ui.showLogPanel);
+        config.ui.logSplitterRatio = readDoubleClamped(obj, QStringLiteral("logSplitterRatio"), config.ui.logSplitterRatio, 0.20, 0.95);
     }
 
     return config;

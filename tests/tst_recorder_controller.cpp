@@ -17,6 +17,7 @@ class TestRecorderController : public QObject {
 private slots:
     void checkStatusReflectsServerPresence();
     void ipcSetPausedAndSaveReplayWireFormat();
+    void ipcParallelRecordingStartAndStop();
     void ipcStopDeferredReplyAndProcessExit();
     void signalFallbackStopsChildWhenSocketUnavailable();
     void decodeExitCodesMatchCoreCli();
@@ -97,6 +98,58 @@ void TestRecorderController::ipcSetPausedAndSaveReplayWireFormat() {
     const QJsonObject dataObj = receivedRequests[1].value(QStringLiteral("data")).toObject();
     QCOMPARE(dataObj.value(QStringLiteral("seconds")).toInt(), 30);
     QCOMPARE(dataObj.value(QStringLiteral("restart-replay")).toBool(), true);
+}
+
+void TestRecorderController::ipcParallelRecordingStartAndStop() {
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString sockPath = tempDir.filePath(QStringLiteral("parallel.sock"));
+
+    QLocalServer server;
+    QVERIFY(server.listen(sockPath));
+
+    QStringList receivedCommands;
+    connect(&server, &QLocalServer::newConnection, this, [&]() {
+        QLocalSocket *client = server.nextPendingConnection();
+        connect(client, &QLocalSocket::readyRead, this, [client, &receivedCommands]() {
+            const QJsonObject req = QJsonDocument::fromJson(client->readAll().trimmed()).object();
+            const qint64 id = req.value(QStringLiteral("id")).toInteger();
+            const QString name = req.value(QStringLiteral("name")).toString();
+            receivedCommands.append(name);
+
+            QJsonObject reply;
+            reply.insert(QStringLiteral("id"), id);
+            reply.insert(QStringLiteral("result"), QStringLiteral("ok"));
+            if (name == QLatin1String("stop-replay-recording")) {
+                reply.insert(QStringLiteral("data"), QStringLiteral("/tmp/Parallel_Video.mkv"));
+            }
+            client->write(QJsonDocument(reply).toJson(QJsonDocument::Compact) + '\n');
+            client->flush();
+        });
+    });
+
+    gsr::RecorderController controller;
+    controller.setIpcSocketPathForTesting(sockPath);
+
+    QSignalSpy parallelSpy(&controller, &gsr::RecorderController::parallelRecordingChanged);
+
+    controller.toggleParallelRecording();
+    QTRY_COMPARE(parallelSpy.count(), 1);
+    const QList<QVariant> startedArgs = parallelSpy.takeFirst();
+    QCOMPARE(startedArgs.at(0).toBool(), true);
+    QCOMPARE(controller.isParallelRecordingActive(), true);
+
+    controller.toggleParallelRecording();
+    QTRY_COMPARE(parallelSpy.count(), 1);
+    const QList<QVariant> stoppedArgs = parallelSpy.takeFirst();
+    QCOMPARE(stoppedArgs.at(0).toBool(), false);
+    QCOMPARE(stoppedArgs.at(1).toString(), QStringLiteral("/tmp/Parallel_Video.mkv"));
+    QCOMPARE(controller.isParallelRecordingActive(), false);
+
+    QCOMPARE(receivedCommands, (QStringList{
+        QStringLiteral("start-replay-recording"),
+        QStringLiteral("stop-replay-recording")
+    }));
 }
 
 void TestRecorderController::ipcStopDeferredReplyAndProcessExit() {

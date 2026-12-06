@@ -4,9 +4,12 @@
 #include "core/CommandBuilder.h"
 #include "core/GsrInfo.h"
 #include "core/RecorderController.h"
+#include "desktop/PortalShortcuts.h"
 
 #include <QMainWindow>
+#include <QVector>
 
+class QAction;
 class QCheckBox;
 class QCloseEvent;
 class QComboBox;
@@ -19,11 +22,13 @@ class QPlainTextEdit;
 class QPushButton;
 class QScrollArea;
 class QSpinBox;
+class QSplitter;
 class QTabWidget;
 
 namespace gsr {
 
 class AudioTracksTab;
+class DbusControlAdaptor;
 class GsrInfoParser;
 class TrayController;
 
@@ -48,20 +53,36 @@ private slots:
     void onStartStopReplay();
     void onSaveFullReplay();
     void onSavePartialReplay();
+    void onToggleParallelRecording();
+    void onSmartToggleRecordingOrReplay();
 
     void onRecorderStateChanged(gsr::RecorderController::State state);
     void onElapsedSecondsChanged(qint64 seconds);
     void onReplaySaved(const QString &filePath);
+    void onParallelRecordingChanged(bool active, const QString &savedFilePath);
     void onRecordingFinished(const QString &filePath, bool success, const QString &message);
     void onStatusChecked(bool running);
     void onLogMessage(const QString &line);
     void onErrorOccurred(const QString &message);
+
+    void onPortalSessionReady(bool ok, const QString &error);
+    void onPortalShortcutsUpdated(const QVector<gsr::PortalShortcutInfo> &shortcuts);
+    void onPortalShortcutTriggered(const QString &shortcutId);
+    void onPortalError(const QString &error);
+
+    void onOpenOutputFolder();
+    void onExportConfig();
+    void onImportConfig();
+    void onResetToDefaults();
+    void onToggleLogPanel(bool visible);
+    void onShowAbout();
 
     void onToggleWindowRequested();
     void onQuitRequested();
     void updateLiveCliPreview();
 
 private:
+    void buildMenuBar();
     QWidget *buildCaptureBar();
     QWidget *buildNormalRecordTab();
     QWidget *buildReplayTab();
@@ -71,6 +92,7 @@ private:
     void applyConfigToUi(const AppConfig &config);
     [[nodiscard]] AppConfig collectConfigFromUi() const;
     void saveCurrentConfig();
+    void applySplitterRatio();
 
     void populateCaptureTargets(const QString &preferredTarget);
     void populateContainers(const QString &preferredNormal, const QString &preferredReplay);
@@ -85,11 +107,24 @@ private:
     GsrInfoParser *m_infoParser = nullptr;
     RecorderController *m_recorder = nullptr;
     TrayController *m_tray = nullptr;
+    DbusControlAdaptor *m_dbusAdaptor = nullptr;
+    PortalShortcuts *m_portalShortcuts = nullptr;
 
     GsrCapabilities m_caps;
     AppConfig m_config;
     bool m_explicitQuit = false;
     bool m_suppressPreviewUpdate = false;
+    bool m_dbusRegistered = false;
+    QString m_dbusErrorMessage;
+    double m_logSplitterRatio = 0.78;
+
+    // Menu Actions
+    QAction *m_importConfigAction = nullptr;
+    QAction *m_resetConfigAction = nullptr;
+    QAction *m_toggleLogPanelAction = nullptr;
+
+    // Layout Splitter
+    QSplitter *m_mainSplitter = nullptr;
 
     // Top Capture Bar
     QGroupBox *m_captureGroup = nullptr;
@@ -127,6 +162,8 @@ private:
     QLineEdit *m_replayParallelDirEdit = nullptr;
     QPushButton *m_replayStartStopBtn = nullptr;
     QPushButton *m_replaySaveFullBtn = nullptr;
+    QPushButton *m_replayParallelToggleBtn = nullptr;
+    QVector<QPushButton *> m_replayQuickSaveButtons;
     QSpinBox *m_replayPartialSecondsSpin = nullptr;
     QPushButton *m_replaySavePartialBtn = nullptr;
     QLabel *m_replayTimerLabel = nullptr;
@@ -168,9 +205,12 @@ private:
     QCheckBox *m_notifyStopCheck = nullptr;
     QCheckBox *m_notifySavedCheck = nullptr;
 
+    QLabel *m_dbusStatusLabel = nullptr;
+    QLabel *m_portalStatusLabel = nullptr;
+    QPushButton *m_bindShortcutsBtn = nullptr;
+
     // Bottom Preview & Logs
-    QPushButton *m_toggleLogBtn = nullptr;
-    QWidget *m_logContainer = nullptr;
+    QWidget *m_bottomLogPane = nullptr;
     QLineEdit *m_cliPreviewEdit = nullptr;
     QPlainTextEdit *m_logView = nullptr;
 };
