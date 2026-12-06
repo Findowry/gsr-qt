@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=GSR Qt
+GenericName=Screen Recorder
+GenericName[tr]=Ekran Kaydedici
+Comment=Desktop Qt6 interface for GPU Screen Recorder
+Comment[tr]=GPU Screen Recorder için masaüstü Qt6 arayüzü
+Exec=gsr-qt
+Icon=gsr-qt
+Terminal=false
+Categories=AudioVideo;Recorder;Qt;
+Keywords=screen;recorder;video;replay;gpu;wayland;x11;
+Keywords[tr]=ekran;kaydedici;video;tekrar;replay;gpu;wayland;x11;
+StartupNotify=true
+StartupWMClass=gsr-qt

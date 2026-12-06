@@ -124,19 +124,19 @@ QVector<PortalShortcutInfo> PortalShortcuts::extractShortcutsFromResults(const Q
 QVector<PortalBindSpec> PortalShortcuts::defaultShortcuts() {
     return {
         {QStringLiteral("toggle_recording"),
-         QStringLiteral("Start or stop GPU Screen Recorder"),
+         tr("Start or stop GPU Screen Recorder"),
          QStringLiteral("ALT+1")},
         {QStringLiteral("toggle_pause"),
-         QStringLiteral("Pause or resume active recording"),
+         tr("Pause or resume active recording"),
          QStringLiteral("ALT+2")},
         {QStringLiteral("save_replay"),
-         QStringLiteral("Save full replay buffer"),
+         tr("Save full replay buffer"),
          QStringLiteral("ALT+3")},
         {QStringLiteral("save_replay_30s"),
-         QStringLiteral("Save last 30 seconds of replay buffer"),
+         tr("Save last 30 seconds of replay buffer"),
          QStringLiteral("ALT+4")},
         {QStringLiteral("toggle_parallel_recording"),
-         QStringLiteral("Start or stop parallel recording (-ro) during replay"),
+         tr("Start or stop parallel recording (-ro) during replay"),
          QString()}
     };
 }
@@ -150,7 +150,7 @@ QString PortalShortcuts::sessionHandle() const {
 }
 
 QString PortalShortcuts::generateHandleToken() {
-    return QStringLiteral("gsr_qt_handle_%1_%2").arg(m_randomSuffix).arg(m_handleCounter++);
+    return QStringLiteral("org_findowry_gsrqt_handle_%1_%2").arg(m_randomSuffix).arg(m_handleCounter++);
 }
 
 bool PortalShortcuts::connectRequestResponse(const QString &requestPath, const char *slotName) {
@@ -223,7 +223,7 @@ void PortalShortcuts::initialize() {
 
     QVariantMap options;
     options.insert(QStringLiteral("handle_token"), handleToken);
-    options.insert(QStringLiteral("session_handle_token"), QStringLiteral("gsr_qt_shortcuts"));
+    options.insert(QStringLiteral("session_handle_token"), QStringLiteral("org_findowry_gsrqt_shortcuts"));
 
     QDBusMessage msg = QDBusMessage::createMethodCall(
         QLatin1String(kPortalService),
@@ -404,9 +404,9 @@ void PortalShortcuts::onBindShortcutsResponse(uint response, const QVariantMap &
 
     if (response != 0) {
         if (response == 1) {
-            emit portalError(QStringLiteral("Sistem kısayol yapılandırması kullanıcı tarafından iptal edildi."));
+            emit portalError(tr("System shortcut configuration was canceled by the user."));
         } else {
-            emit portalError(QStringLiteral("BindShortcuts başarısız oldu (kod %1).").arg(response));
+            emit portalError(tr("BindShortcuts failed (code %1).").arg(response));
         }
         return;
     }

@@ -703,19 +703,19 @@ void RecorderController::onProcessFinished(int exitCode, QProcess::ExitStatus ex
 
     if (exitStatus == QProcess::NormalExit && exitCode == 0) {
         const QString msg = (finishedMode == RecordingMode::Normal)
-            ? QStringLiteral("Recording saved to %1").arg(savedPath)
-            : QStringLiteral("Replay buffer stopped.");
+            ? tr("Recording saved to %1").arg(savedPath)
+            : tr("Replay buffer stopped.");
         emit recordingFinished(savedPath, true, msg);
         return;
     }
 
     if (exitStatus == QProcess::NormalExit && exitCode == 60) {
-        emit recordingFinished(QString(), false, QStringLiteral("Desktop portal capture was canceled by the user."));
+        emit recordingFinished(QString(), false, tr("Desktop portal capture was canceled by the user."));
         return;
     }
 
     const QString errMsg = (exitStatus == QProcess::CrashExit)
-        ? QStringLiteral("gpu-screen-recorder crashed unexpectedly.")
+        ? tr("gpu-screen-recorder crashed unexpectedly.")
         : decodeExitCode(exitCode);
 
     emit errorOccurred(errMsg);
@@ -729,33 +729,33 @@ void RecorderController::onElapsedTimerTick() {
 QString RecorderController::decodeExitCode(int exitCode) {
     switch (exitCode) {
     case 0:
-        return QStringLiteral("Success");
+        return tr("Success");
     case 1:
-        return QStringLiteral("Invalid arguments or generic error (exit code 1).");
+        return tr("Invalid arguments or generic error (exit code 1).");
     case 2:
-        return QStringLiteral("Feature unsupported on this system (exit code 2).");
+        return tr("Feature unsupported on this system (exit code 2).");
     case 3:
-        return QStringLiteral("Screen capture failed (exit code 3).");
+        return tr("Screen capture failed (exit code 3).");
     case 10:
-        return QStringLiteral("pkexec / polkit authentication failed or is unavailable (exit code 10).");
+        return tr("pkexec / polkit authentication failed or is unavailable (exit code 10).");
     case 11:
-        return QStringLiteral("Video codec query failed (exit code 11).");
+        return tr("Video codec query failed (exit code 11).");
     case 22:
-        return QStringLiteral("OpenGL / EGL initialization failed (exit code 22).");
+        return tr("OpenGL / EGL initialization failed (exit code 22).");
     case 50:
-        return QStringLiteral("Selected audio device was not found (exit code 50).");
+        return tr("Selected audio device was not found (exit code 50).");
     case 51:
-        return QStringLiteral("Selected monitor or capture region was not found (exit code 51).");
+        return tr("Selected monitor or capture region was not found (exit code 51).");
     case 52:
-        return QStringLiteral("No supported video codec is available (exit code 52).");
+        return tr("No supported video codec is available (exit code 52).");
     case 53:
-        return QStringLiteral("Video resolution exceeds the maximum supported by the codec (exit code 53).");
+        return tr("Video resolution exceeds the maximum supported by the codec (exit code 53).");
     case 54:
-        return QStringLiteral("Selected video codec is unsupported (exit code 54).");
+        return tr("Selected video codec is unsupported (exit code 54).");
     case 60:
-        return QStringLiteral("Desktop portal capture was canceled by the user (exit code 60).");
+        return tr("Desktop portal capture was canceled by the user (exit code 60).");
     default:
-        return QStringLiteral("gpu-screen-recorder exited with code %1.").arg(exitCode);
+        return tr("gpu-screen-recorder exited with code %1.").arg(exitCode);
     }
 }
 

@@ -13,6 +13,7 @@ private slots:
     void jsonRoundTripSaveAndLoad();
     void corruptJsonFallsBackToDefaults();
     void outOfRangeValuesAreClamped();
+    void languageResolutionHandlesSystemAndManualChoices();
 };
 
 void TestAppConfig::defaultsAreSensible() {
@@ -33,6 +34,7 @@ void TestAppConfig::defaultsAreSensible() {
     QCOMPARE(cfg.ui.notifyOnSaved, true);
     QCOMPARE(cfg.ui.showLogPanel, true);
     QCOMPARE(cfg.ui.logSplitterRatio, 0.78);
+    QCOMPARE(cfg.ui.language, QStringLiteral("system"));
 }
 
 void TestAppConfig::jsonRoundTripSaveAndLoad() {
@@ -109,6 +111,7 @@ void TestAppConfig::jsonRoundTripSaveAndLoad() {
     cfg.ui.notifyOnSaved = false;
     cfg.ui.showLogPanel = false;
     cfg.ui.logSplitterRatio = 0.62;
+    cfg.ui.language = QStringLiteral("tr");
 
     QString saveErr;
     QVERIFY2(cfg.save(path, &saveErr), qPrintable(saveErr));
@@ -164,8 +167,19 @@ void TestAppConfig::outOfRangeValuesAreClamped() {
     QCOMPARE(cfg.ui.logSplitterRatio, 0.95);
 
     uiObj.insert(QStringLiteral("logSplitterRatio"), 0.05);
+    uiObj.insert(QStringLiteral("language"), QStringLiteral("fr"));
     root.insert(QStringLiteral("ui"), uiObj);
-    QCOMPARE(gsr::AppConfig::fromJson(root).ui.logSplitterRatio, 0.20);
+    const gsr::AppConfig clampedLow = gsr::AppConfig::fromJson(root);
+    QCOMPARE(clampedLow.ui.logSplitterRatio, 0.10);
+    QCOMPARE(clampedLow.ui.language, QStringLiteral("system"));
+}
+
+void TestAppConfig::languageResolutionHandlesSystemAndManualChoices() {
+    QCOMPARE(gsr::AppConfig::resolveLanguageCode(QStringLiteral("tr"), QLocale::English), QStringLiteral("tr"));
+    QCOMPARE(gsr::AppConfig::resolveLanguageCode(QStringLiteral("en"), QLocale::Turkish), QStringLiteral("en"));
+    QCOMPARE(gsr::AppConfig::resolveLanguageCode(QStringLiteral("system"), QLocale::Turkish), QStringLiteral("tr"));
+    QCOMPARE(gsr::AppConfig::resolveLanguageCode(QStringLiteral("system"), QLocale::German), QStringLiteral("en"));
+    QCOMPARE(gsr::AppConfig::resolveLanguageCode(QStringLiteral("system"), QLocale::English), QStringLiteral("en"));
 }
 
 QTEST_MAIN(TestAppConfig)

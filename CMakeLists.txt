@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(gsr-qt VERSION 0.1.0 LANGUAGES CXX)
+project(gsr-qt VERSION 1.0.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -7,7 +7,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets Network DBus Svg Test)
+find_package(Qt6 REQUIRED COMPONENTS Widgets Network DBus Svg Test LinguistTools)
 
 add_library(gsr_qt_core STATIC
     src/core/GsrInfo.h
@@ -39,6 +39,12 @@ target_compile_options(gsr_qt_core PRIVATE
     -Wall -Wextra -Wpedantic
 )
 
+qt6_add_lrelease(
+    LRELEASE_TARGET gsr_lrelease
+    TS_FILES translations/gsr-qt_tr.ts
+    QM_FILES_OUTPUT_VARIABLE GSR_QM_FILES
+)
+
 add_executable(gsr-qt
     src/main.cpp
     src/ui/TrayController.h
@@ -48,6 +54,18 @@ add_executable(gsr-qt
     src/ui/MainWindow.h
     src/ui/MainWindow.cpp
     resources/resources.qrc
+)
+
+add_dependencies(gsr-qt gsr_lrelease)
+
+qt6_add_resources(gsr-qt "gsr_translations"
+    PREFIX "/i18n"
+    BASE "${CMAKE_CURRENT_BINARY_DIR}"
+    FILES ${GSR_QM_FILES}
+)
+
+target_compile_definitions(gsr-qt PRIVATE
+    GSR_QT_VERSION="${PROJECT_VERSION}"
 )
 
 target_link_libraries(gsr-qt PRIVATE
@@ -63,6 +81,8 @@ target_compile_options(gsr-qt PRIVATE
 )
 
 install(TARGETS gsr-qt RUNTIME DESTINATION bin)
+install(FILES data/org.findowry.gsrqt.desktop DESTINATION share/applications)
+install(FILES resources/icons/gsr-qt.svg DESTINATION share/icons/hicolor/scalable/apps)
 
 enable_testing()
 
@@ -96,3 +116,13 @@ target_compile_definitions(tst_command_builder PRIVATE
 
 gsr_add_unit_test(tst_recorder_controller tests/tst_recorder_controller.cpp)
 gsr_add_unit_test(tst_portal_shortcuts tests/tst_portal_shortcuts.cpp)
+
+gsr_add_unit_test(tst_assets_i18n tests/tst_assets_i18n.cpp)
+target_sources(tst_assets_i18n PRIVATE resources/resources.qrc)
+target_link_libraries(tst_assets_i18n PRIVATE Qt6::Svg)
+add_dependencies(tst_assets_i18n gsr_lrelease)
+target_compile_definitions(tst_assets_i18n PRIVATE
+    GSR_TR_QM_FILE="${CMAKE_CURRENT_BINARY_DIR}/gsr-qt_tr.qm"
+    GSR_APP_SVG_FILE="${CMAKE_CURRENT_SOURCE_DIR}/resources/icons/gsr-qt.svg"
+    GSR_DESKTOP_FILE="${CMAKE_CURRENT_SOURCE_DIR}/data/org.findowry.gsrqt.desktop"
+)

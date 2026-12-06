@@ -1,5 +1,6 @@
 <RCC>
     <qresource prefix="/icons">
+        <file alias="gsr-qt.svg">icons/gsr-qt.svg</file>
         <file alias="tray-idle.svg">icons/tray-idle.svg</file>
         <file alias="tray-recording.svg">icons/tray-recording.svg</file>
         <file alias="tray-paused.svg">icons/tray-paused.svg</file>

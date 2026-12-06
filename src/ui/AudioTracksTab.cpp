@@ -3,6 +3,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFormLayout>
+#include <QFrame>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -18,29 +19,30 @@ AudioTracksTab::AudioTracksTab(QWidget *parent)
     : QWidget(parent) {
     auto *rootLayout = new QVBoxLayout(this);
 
-    auto *topGroup = new QGroupBox(tr("Genel Ses Ayarları"), this);
+    auto *topGroup = new QGroupBox(tr("General Audio Settings"), this);
     auto *topLayout = new QHBoxLayout(topGroup);
 
     auto *formLayout = new QFormLayout;
     m_audioCodecCombo = new QComboBox(topGroup);
-    m_audioCodecCombo->addItem(QStringLiteral("Opus (Önerilen)"), QStringLiteral("opus"));
+    m_audioCodecCombo->addItem(tr("Opus (Recommended)"), QStringLiteral("opus"));
     m_audioCodecCombo->addItem(QStringLiteral("AAC"), QStringLiteral("aac"));
-    m_audioCodecCombo->addItem(QStringLiteral("FLAC (CLI v6.2.1 şu an Opus'a yönlendirir)"), QStringLiteral("flac"));
-    m_audioCodecCombo->addItem(QStringLiteral("MP3 (Yalnızca ses kaydı için)"), QStringLiteral("mp3"));
-    formLayout->addRow(tr("Ses Kodeki (-ac):"), m_audioCodecCombo);
+    m_audioCodecCombo->addItem(tr("FLAC (CLI v6.2.1 currently redirects to Opus)"), QStringLiteral("flac"));
+    m_audioCodecCombo->addItem(tr("MP3 (Audio-only recording)"), QStringLiteral("mp3"));
+    formLayout->addRow(tr("Audio Codec (-ac):"), m_audioCodecCombo);
 
     m_bitrateSpin = new QSpinBox(topGroup);
     m_bitrateSpin->setRange(0, 50000);
-    m_bitrateSpin->setSpecialValueText(tr("Otomatik (0)"));
-    m_bitrateSpin->setSuffix(QStringLiteral(" kbps"));
-    m_bitrateSpin->setToolTip(tr("0 seçildiğinde CLI varsayılanı kullanılır (Opus/FLAC: 128, AAC: 160, MP3: 192 kbps)."));
-    formLayout->addRow(tr("Ses Bitrate (-ab):"), m_bitrateSpin);
+    m_bitrateSpin->setSpecialValueText(tr("Auto (0)"));
+    m_bitrateSpin->setSuffix(tr(" kbps"));
+    m_bitrateSpin->setToolTip(
+        tr("When 0 is selected, the CLI default is used (Opus/FLAC: 128, AAC: 160, MP3: 192 kbps)."));
+    formLayout->addRow(tr("Audio Bitrate (-ab):"), m_bitrateSpin);
 
     topLayout->addLayout(formLayout, 1);
 
     auto *btnCol = new QVBoxLayout;
-    m_refreshBtn = new QPushButton(tr("Cihaz / Uygulamaları Yenile"), topGroup);
-    m_addTrackBtn = new QPushButton(tr("+ Yeni Ses İzi Ekle"), topGroup);
+    m_refreshBtn = new QPushButton(tr("Refresh Devices / Apps"), topGroup);
+    m_addTrackBtn = new QPushButton(tr("+ Add Audio Track"), topGroup);
     btnCol->addWidget(m_refreshBtn);
     btnCol->addWidget(m_addTrackBtn);
     btnCol->addStretch();
@@ -50,6 +52,7 @@ AudioTracksTab::AudioTracksTab(QWidget *parent)
 
     auto *scrollArea = new QScrollArea(this);
     scrollArea->setWidgetResizable(true);
+    scrollArea->setFrameShape(QFrame::NoFrame);
     m_tracksContainer = new QWidget(scrollArea);
     m_tracksLayout = new QVBoxLayout(m_tracksContainer);
     m_tracksLayout->setAlignment(Qt::AlignTop);
@@ -63,7 +66,7 @@ AudioTracksTab::AudioTracksTab(QWidget *parent)
     connect(m_refreshBtn, &QPushButton::clicked, this, &AudioTracksTab::refreshAudioRequested);
     connect(m_addTrackBtn, &QPushButton::clicked, this, [this]() {
         AudioTrackConfig track;
-        track.title = tr("İz %1").arg(m_trackCards.size() + 1);
+        track.title = tr("Track %1").arg(m_trackCards.size() + 1);
         addTrackCard(track);
         emit configChanged();
     });
@@ -150,17 +153,17 @@ void AudioTracksTab::addTrackCard(const AudioTrackConfig &trackConfig) {
     auto *cardLayout = new QVBoxLayout(card.groupBox);
 
     auto *headerLayout = new QHBoxLayout;
-    headerLayout->addWidget(new QLabel(tr("İz Başlığı (name:):"), card.groupBox));
+    headerLayout->addWidget(new QLabel(tr("Track Title (name:):"), card.groupBox));
     card.titleEdit = new QLineEdit(trackConfig.title, card.groupBox);
-    card.titleEdit->setPlaceholderText(tr("İsteğe bağlı (ör. Oyun, Mikrofon)"));
+    card.titleEdit->setPlaceholderText(tr("Optional (e.g., Game, Microphone)"));
     headerLayout->addWidget(card.titleEdit, 1);
 
-    auto *removeTrackBtn = new QPushButton(tr("İzi Sil"), card.groupBox);
+    auto *removeTrackBtn = new QPushButton(tr("Remove Track"), card.groupBox);
     headerLayout->addWidget(removeTrackBtn);
     cardLayout->addLayout(headerLayout);
 
     card.invertCheck = new QCheckBox(
-        tr("Seçili uygulamalar dışındaki tüm uygulamaları kaydet (app-inverse:)"),
+        tr("Record audio from all applications except selected ones (app-inverse:)"),
         card.groupBox);
     card.invertCheck->setChecked(trackConfig.invertAppAudio);
     cardLayout->addWidget(card.invertCheck);
@@ -170,9 +173,9 @@ void AudioTracksTab::addTrackCard(const AudioTrackConfig &trackConfig) {
     cardLayout->addLayout(card.sourcesLayout);
 
     auto *addBtnsLayout = new QHBoxLayout;
-    auto *addDeviceBtn = new QPushButton(tr("+ Cihaz Ekle"), card.groupBox);
-    card.addAppBtn = new QPushButton(tr("+ Uygulama Sesi Ekle"), card.groupBox);
-    card.addCustomAppBtn = new QPushButton(tr("+ Özel Uygulama Adı"), card.groupBox);
+    auto *addDeviceBtn = new QPushButton(tr("+ Add Device"), card.groupBox);
+    card.addAppBtn = new QPushButton(tr("+ Add App Audio"), card.groupBox);
+    card.addCustomAppBtn = new QPushButton(tr("+ Custom App Name"), card.groupBox);
     addBtnsLayout->addWidget(addDeviceBtn);
     addBtnsLayout->addWidget(card.addAppBtn);
     addBtnsLayout->addWidget(card.addCustomAppBtn);
@@ -250,26 +253,26 @@ void AudioTracksTab::addSourceRow(TrackCard &card, const AudioInputSource &sourc
     rowLayout->setContentsMargins(12, 2, 2, 2);
 
     if (source.type == AudioInputSource::Type::Device) {
-        rowLayout->addWidget(new QLabel(tr("Cihaz:"), row.rowWidget));
+        rowLayout->addWidget(new QLabel(tr("Device:"), row.rowWidget));
         row.combo = new QComboBox(row.rowWidget);
         populateDeviceCombo(row.combo, source.value);
         rowLayout->addWidget(row.combo, 1);
         connect(row.combo, &QComboBox::currentIndexChanged, this, &AudioTracksTab::configChanged);
     } else if (source.type == AudioInputSource::Type::Application) {
-        rowLayout->addWidget(new QLabel(tr("Uygulama:"), row.rowWidget));
+        rowLayout->addWidget(new QLabel(tr("Application:"), row.rowWidget));
         row.combo = new QComboBox(row.rowWidget);
         populateAppCombo(row.combo, source.value);
         rowLayout->addWidget(row.combo, 1);
         connect(row.combo, &QComboBox::currentIndexChanged, this, &AudioTracksTab::configChanged);
     } else {
-        rowLayout->addWidget(new QLabel(tr("Özel Uygulama:"), row.rowWidget));
+        rowLayout->addWidget(new QLabel(tr("Custom App:"), row.rowWidget));
         row.edit = new QLineEdit(source.value, row.rowWidget);
-        row.edit->setPlaceholderText(tr("PipeWire uygulama adı (ör. firefox, steam)"));
+        row.edit->setPlaceholderText(tr("PipeWire app name (e.g., firefox, steam)"));
         rowLayout->addWidget(row.edit, 1);
         connect(row.edit, &QLineEdit::textChanged, this, &AudioTracksTab::configChanged);
     }
 
-    auto *removeBtn = new QPushButton(tr("Kaldır"), row.rowWidget);
+    auto *removeBtn = new QPushButton(tr("Remove"), row.rowWidget);
     rowLayout->addWidget(removeBtn);
 
     card.sourcesLayout->addWidget(row.rowWidget);
@@ -303,8 +306,8 @@ void AudioTracksTab::populateDeviceCombo(QComboBox *combo, const QString &select
     combo->clear();
 
     if (m_audioDevices.isEmpty()) {
-        combo->addItem(QStringLiteral("Default output"), QStringLiteral("default_output"));
-        combo->addItem(QStringLiteral("Default input"), QStringLiteral("default_input"));
+        combo->addItem(tr("Default output"), QStringLiteral("default_output"));
+        combo->addItem(tr("Default input"), QStringLiteral("default_input"));
     } else {
         for (const AudioDevice &dev : m_audioDevices) {
             combo->addItem(dev.description, dev.id);
@@ -314,7 +317,7 @@ void AudioTracksTab::populateDeviceCombo(QComboBox *combo, const QString &select
     if (!selectedId.isEmpty()) {
         int idx = combo->findData(selectedId);
         if (idx < 0) {
-            combo->addItem(QStringLiteral("%1 (bağlı değil)").arg(selectedId), selectedId);
+            combo->addItem(tr("%1 (disconnected)").arg(selectedId), selectedId);
             idx = combo->count() - 1;
         }
         combo->setCurrentIndex(idx);
@@ -332,7 +335,7 @@ void AudioTracksTab::populateAppCombo(QComboBox *combo, const QString &selectedA
     if (!selectedApp.isEmpty()) {
         int idx = combo->findData(selectedApp, Qt::UserRole, Qt::MatchFixedString);
         if (idx < 0) {
-            combo->addItem(QStringLiteral("%1 (çalışmıyor)").arg(selectedApp), selectedApp);
+            combo->addItem(tr("%1 (not running)").arg(selectedApp), selectedApp);
             idx = combo->count() - 1;
         }
         combo->setCurrentIndex(idx);
@@ -359,7 +362,7 @@ void AudioTracksTab::updateAppAudioAvailability() {
 void AudioTracksTab::renumberTrackCards() {
     for (qsizetype i = 0; i < m_trackCards.size(); ++i) {
         if (m_trackCards[i].groupBox) {
-            m_trackCards[i].groupBox->setTitle(tr("Ses İzi #%1 (Tek -a argümanı)").arg(i + 1));
+            m_trackCards[i].groupBox->setTitle(tr("Audio Track #%1 (Single -a argument)").arg(i + 1));
         }
     }
 }

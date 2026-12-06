@@ -75,6 +75,7 @@ private slots:
     void onImportConfig();
     void onResetToDefaults();
     void onToggleLogPanel(bool visible);
+    void onLanguageSelected(const QString &langCode);
     void onShowAbout();
 
     void onToggleWindowRequested();
@@ -122,6 +123,9 @@ private:
     QAction *m_importConfigAction = nullptr;
     QAction *m_resetConfigAction = nullptr;
     QAction *m_toggleLogPanelAction = nullptr;
+    QAction *m_langSystemAction = nullptr;
+    QAction *m_langTrAction = nullptr;
+    QAction *m_langEnAction = nullptr;
 
     // Layout Splitter
     QSplitter *m_mainSplitter = nullptr;

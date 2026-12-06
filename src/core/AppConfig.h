@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QJsonObject>
+#include <QLocale>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -103,6 +104,7 @@ struct UiConfig {
     bool notifyOnSaved = true;
     bool showLogPanel = true;
     double logSplitterRatio = 0.78;
+    QString language = QStringLiteral("system");
 
     bool operator==(const UiConfig &other) const = default;
 };
@@ -123,6 +125,9 @@ struct AppConfig {
     [[nodiscard]] static AppConfig createDefault();
     [[nodiscard]] static QString defaultOutputDirectory();
     [[nodiscard]] static QString defaultConfigFilePath();
+    [[nodiscard]] static QString resolveLanguageCode(
+        const QString &configuredLanguage,
+        QLocale::Language systemLanguage = QLocale::system().language());
 
     [[nodiscard]] QJsonObject toJson() const;
     [[nodiscard]] static AppConfig fromJson(const QJsonObject &root);

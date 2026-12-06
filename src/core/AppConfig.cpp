@@ -91,6 +91,18 @@ QString AppConfig::defaultConfigFilePath() {
     return configRoot + QStringLiteral("/gsr-qt/config.json");
 }
 
+QString AppConfig::resolveLanguageCode(const QString &configuredLanguage,
+                                       QLocale::Language systemLanguage) {
+    const QString lang = configuredLanguage.trimmed().toLower();
+    if (lang == QLatin1String("tr"))
+        return QStringLiteral("tr");
+    if (lang == QLatin1String("en"))
+        return QStringLiteral("en");
+    return (systemLanguage == QLocale::Turkish)
+        ? QStringLiteral("tr")
+        : QStringLiteral("en");
+}
+
 AppConfig AppConfig::createDefault() {
     AppConfig config;
     const QString videoDir = defaultOutputDirectory();
@@ -183,6 +195,7 @@ QJsonObject AppConfig::toJson() const {
     uiObj.insert(QStringLiteral("notifyOnSaved"), ui.notifyOnSaved);
     uiObj.insert(QStringLiteral("showLogPanel"), ui.showLogPanel);
     uiObj.insert(QStringLiteral("logSplitterRatio"), ui.logSplitterRatio);
+    uiObj.insert(QStringLiteral("language"), ui.language);
 
     QJsonObject root;
     root.insert(QStringLiteral("schemaVersion"), schemaVersion);
@@ -353,7 +366,12 @@ AppConfig AppConfig::fromJson(const QJsonObject &root) {
         config.ui.notifyOnStop = readBool(obj, QStringLiteral("notifyOnStop"), config.ui.notifyOnStop);
         config.ui.notifyOnSaved = readBool(obj, QStringLiteral("notifyOnSaved"), config.ui.notifyOnSaved);
         config.ui.showLogPanel = readBool(obj, QStringLiteral("showLogPanel"), config.ui.showLogPanel);
-        config.ui.logSplitterRatio = readDoubleClamped(obj, QStringLiteral("logSplitterRatio"), config.ui.logSplitterRatio, 0.20, 0.95);
+        config.ui.logSplitterRatio = readDoubleClamped(obj, QStringLiteral("logSplitterRatio"), config.ui.logSplitterRatio, 0.10, 0.95);
+        config.ui.language = readChoice(
+            obj,
+            QStringLiteral("language"),
+            {QStringLiteral("system"), QStringLiteral("tr"), QStringLiteral("en")},
+            config.ui.language);
     }
 
     return config;

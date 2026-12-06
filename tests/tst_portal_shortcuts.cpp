@@ -35,8 +35,8 @@ void TestPortalShortcuts::requestPathPredictionSanitizesSender() {
     QCOMPARE(
         gsr::PortalShortcuts::predictRequestObjectPath(
             QStringLiteral(":1.42"),
-            QStringLiteral("gsr_qt_tok_1")),
-        QStringLiteral("/org/freedesktop/portal/desktop/request/1_42/gsr_qt_tok_1"));
+            QStringLiteral("org_findowry_gsrqt_tok_1")),
+        QStringLiteral("/org/freedesktop/portal/desktop/request/1_42/org_findowry_gsrqt_tok_1"));
 }
 
 void TestPortalShortcuts::bindEntriesAndExtractionRoundTrip() {
@@ -62,6 +62,10 @@ void TestPortalShortcuts::bindEntriesAndExtractionRoundTrip() {
 }
 
 void TestPortalShortcuts::dbusControlAdaptorExportsAndSignals() {
+    QCOMPARE(QByteArray(gsr::DbusControlAdaptor::kServiceName), QByteArray("org.findowry.gsrqt"));
+    QCOMPARE(QByteArray(gsr::DbusControlAdaptor::kObjectPath), QByteArray("/org/findowry/gsrqt"));
+    QCOMPARE(QByteArray(gsr::DbusControlAdaptor::kInterfaceName), QByteArray("org.findowry.gsrqt"));
+
     QObject owner;
     auto *adaptor = new gsr::DbusControlAdaptor(&owner);
 
