@@ -1,0 +1,223 @@
+#include "core/RecorderController.h"
+
+#include <QDir>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLocalServer>
+#include <QLocalSocket>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QTimer>
+#include <QtTest>
+
+class TestRecorderController : public QObject {
+    Q_OBJECT
+
+private slots:
+    void checkStatusReflectsServerPresence();
+    void ipcSetPausedAndSaveReplayWireFormat();
+    void ipcStopDeferredReplyAndProcessExit();
+    void signalFallbackStopsChildWhenSocketUnavailable();
+    void decodeExitCodesMatchCoreCli();
+};
+
+void TestRecorderController::checkStatusReflectsServerPresence() {
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString sockPath = tempDir.filePath(QStringLiteral("status.sock"));
+
+    gsr::RecorderController controller;
+    controller.setIpcSocketPathForTesting(sockPath);
+
+    QSignalSpy spy(&controller, &gsr::RecorderController::statusChecked);
+    controller.checkStatus();
+    QTRY_COMPARE(spy.count(), 1);
+    QCOMPARE(spy.takeFirst().at(0).toBool(), false);
+
+    QLocalServer server;
+    QVERIFY(server.listen(sockPath));
+
+    controller.checkStatus();
+    QTRY_COMPARE(spy.count(), 1);
+    QCOMPARE(spy.takeFirst().at(0).toBool(), true);
+}
+
+void TestRecorderController::ipcSetPausedAndSaveReplayWireFormat() {
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString sockPath = tempDir.filePath(QStringLiteral("ipc.sock"));
+
+    QLocalServer server;
+    QVERIFY(server.listen(sockPath));
+
+    QList<QJsonObject> receivedRequests;
+    connect(&server, &QLocalServer::newConnection, this, [&]() {
+        QLocalSocket *client = server.nextPendingConnection();
+        connect(client, &QLocalSocket::readyRead, this, [client, &receivedRequests]() {
+            const QByteArray raw = client->readAll().trimmed();
+            const QJsonObject req = QJsonDocument::fromJson(raw).object();
+            receivedRequests.append(req);
+
+            const qint64 id = req.value(QStringLiteral("id")).toInteger();
+            const QString name = req.value(QStringLiteral("name")).toString();
+
+            QJsonObject reply;
+            reply.insert(QStringLiteral("id"), id);
+            reply.insert(QStringLiteral("result"), QStringLiteral("ok"));
+
+            if (name == QLatin1String("save-replay")) {
+                reply.insert(QStringLiteral("data"), QStringLiteral("/tmp/Replay_30s.mkv"));
+                QTimer::singleShot(30, client, [client, reply]() {
+                    client->write(QJsonDocument(reply).toJson(QJsonDocument::Compact) + '\n');
+                    client->flush();
+                });
+            } else {
+                client->write(QJsonDocument(reply).toJson(QJsonDocument::Compact) + '\n');
+                client->flush();
+            }
+        });
+    });
+
+    gsr::RecorderController controller;
+    controller.setIpcSocketPathForTesting(sockPath);
+
+    QSignalSpy replaySpy(&controller, &gsr::RecorderController::replaySaved);
+
+    controller.setPaused(true);
+    QTRY_COMPARE(receivedRequests.size(), 1);
+    QCOMPARE(receivedRequests[0].value(QStringLiteral("name")).toString(), QStringLiteral("set-paused"));
+    QCOMPARE(receivedRequests[0].value(QStringLiteral("data")).toBool(), true);
+
+    controller.saveReplay(30, true);
+    QVERIFY(replaySpy.wait(2000));
+    QCOMPARE(replaySpy.takeFirst().at(0).toString(), QStringLiteral("/tmp/Replay_30s.mkv"));
+    QCOMPARE(receivedRequests.size(), 2);
+    QCOMPARE(receivedRequests[1].value(QStringLiteral("name")).toString(), QStringLiteral("save-replay"));
+    const QJsonObject dataObj = receivedRequests[1].value(QStringLiteral("data")).toObject();
+    QCOMPARE(dataObj.value(QStringLiteral("seconds")).toInt(), 30);
+    QCOMPARE(dataObj.value(QStringLiteral("restart-replay")).toBool(), true);
+}
+
+void TestRecorderController::ipcStopDeferredReplyAndProcessExit() {
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString sockPath = tempDir.filePath(QStringLiteral("stop.sock"));
+    const QString triggerFile = tempDir.filePath(QStringLiteral("exit.flag"));
+    const QString scriptPath = tempDir.filePath(QStringLiteral("mock_gsr.sh"));
+
+    QFile script(scriptPath);
+    QVERIFY(script.open(QIODevice::WriteOnly));
+    script.write(QStringLiteral(
+        "#!/bin/sh\n"
+        "trap 'exit 0' INT TERM\n"
+        "while [ ! -f \"%1\" ]; do\n"
+        "  sleep 0.05\n"
+        "done\n"
+        "exit 0\n").arg(triggerFile).toUtf8());
+    script.close();
+    QVERIFY(script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+
+    QLocalServer server;
+    QVERIFY(server.listen(sockPath));
+
+    QString receivedCmd;
+    connect(&server, &QLocalServer::newConnection, this, [&]() {
+        QLocalSocket *client = server.nextPendingConnection();
+        connect(client, &QLocalSocket::readyRead, this, [client, &receivedCmd, triggerFile]() {
+            const QJsonObject req = QJsonDocument::fromJson(client->readAll().trimmed()).object();
+            receivedCmd = req.value(QStringLiteral("name")).toString();
+            const qint64 id = req.value(QStringLiteral("id")).toInteger();
+
+            QTimer::singleShot(30, client, [client, id, triggerFile]() {
+                QJsonObject reply;
+                reply.insert(QStringLiteral("id"), id);
+                reply.insert(QStringLiteral("result"), QStringLiteral("ok"));
+                reply.insert(QStringLiteral("data"), QStringLiteral("/tmp/saved_video.mkv"));
+                client->write(QJsonDocument(reply).toJson(QJsonDocument::Compact) + '\n');
+                client->flush();
+
+                QFile f(triggerFile);
+                if (f.open(QIODevice::WriteOnly)) {
+                    f.write("done");
+                    f.close();
+                }
+            });
+        });
+    });
+
+    gsr::RecorderController controller;
+    controller.setBinaryPath(scriptPath);
+    controller.setIpcSocketPathForTesting(sockPath);
+
+    gsr::GsrCapabilities caps;
+    gsr::AppConfig cfg = gsr::AppConfig::createDefault();
+    cfg.capture.target = QStringLiteral("HDMI-A-1");
+    cfg.recording.outputDir = tempDir.filePath(QStringLiteral("videos"));
+
+    QSignalSpy finishedSpy(&controller, &gsr::RecorderController::recordingFinished);
+    QVERIFY(controller.start(cfg, caps, gsr::RecordingMode::Normal));
+    QTRY_COMPARE(controller.state(), gsr::RecorderController::State::Recording);
+
+    controller.stop();
+    QVERIFY(finishedSpy.wait(3000));
+    QCOMPARE(receivedCmd, QStringLiteral("stop"));
+    const QList<QVariant> args = finishedSpy.takeFirst();
+    QCOMPARE(args.at(0).toString(), QStringLiteral("/tmp/saved_video.mkv"));
+    QCOMPARE(args.at(1).toBool(), true);
+    QCOMPARE(controller.state(), gsr::RecorderController::State::Idle);
+}
+
+void TestRecorderController::signalFallbackStopsChildWhenSocketUnavailable() {
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString scriptPath = tempDir.filePath(QStringLiteral("mock_gsr_sig.sh"));
+
+    QFile script(scriptPath);
+    QVERIFY(script.open(QIODevice::WriteOnly));
+    script.write(
+        "#!/bin/sh\n"
+        "trap 'exit 0' INT TERM\n"
+        "printf 'READY\\n'\n"
+        "while true; do sleep 0.05; done\n");
+    script.close();
+    QVERIFY(script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+
+    gsr::RecorderController controller;
+    controller.setBinaryPath(scriptPath);
+    controller.setIpcSocketPathForTesting(tempDir.filePath(QStringLiteral("missing.sock")));
+    controller.setIpcTimeoutMsForTesting(100);
+
+    gsr::GsrCapabilities caps;
+    gsr::AppConfig cfg = gsr::AppConfig::createDefault();
+    cfg.capture.target = QStringLiteral("HDMI-A-1");
+    cfg.recording.outputDir = tempDir.filePath(QStringLiteral("videos"));
+
+    QSignalSpy logSpy(&controller, &gsr::RecorderController::logMessage);
+    QSignalSpy finishedSpy(&controller, &gsr::RecorderController::recordingFinished);
+    QVERIFY(controller.start(cfg, caps, gsr::RecordingMode::Normal));
+    QTRY_COMPARE(controller.state(), gsr::RecorderController::State::Recording);
+    QTRY_VERIFY([&]() {
+        for (const QList<QVariant> &entry : logSpy) {
+            if (entry.at(0).toString() == QLatin1String("READY"))
+                return true;
+        }
+        return false;
+    }());
+
+    controller.stop();
+    QTRY_COMPARE(finishedSpy.count(), 1);
+    const QList<QVariant> result = finishedSpy.takeFirst();
+    QVERIFY2(result.at(1).toBool(), qPrintable(result.at(2).toString()));
+    QCOMPARE(controller.state(), gsr::RecorderController::State::Idle);
+}
+
+void TestRecorderController::decodeExitCodesMatchCoreCli() {
+    QCOMPARE(gsr::RecorderController::decodeExitCode(0), QStringLiteral("Success"));
+    QVERIFY(gsr::RecorderController::decodeExitCode(22).contains(QStringLiteral("EGL")));
+    QVERIFY(gsr::RecorderController::decodeExitCode(50).contains(QStringLiteral("audio device")));
+    QVERIFY(gsr::RecorderController::decodeExitCode(60).contains(QStringLiteral("canceled")));
+}
+
+QTEST_MAIN(TestRecorderController)
+#include "tst_recorder_controller.moc"

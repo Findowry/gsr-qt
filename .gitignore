@@ -1,0 +1,7 @@
+build/
+.cache/
+*.kate-swp
+.idea/
+*.user
+compile_commands.json
+tests/fixtures/sistem-cli-info.txt
