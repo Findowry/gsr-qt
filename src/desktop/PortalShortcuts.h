@@ -7,6 +7,7 @@
 #include <QMetaType>
 #include <QObject>
 #include <QString>
+#include <QTimer>
 #include <QVariantMap>
 #include <QVector>
 
@@ -59,6 +60,7 @@ public:
 
     [[nodiscard]] bool isSessionActive() const;
     [[nodiscard]] QString sessionHandle() const;
+    void setInitTimeoutMsForTesting(int timeoutMs);
 
     void initialize();
     void listShortcuts();
@@ -85,6 +87,7 @@ private slots:
 
 private:
     [[nodiscard]] QString generateHandleToken();
+    [[nodiscard]] QString generateSessionToken() const;
     bool connectRequestResponse(const QString &requestPath, const char *slotName);
     void disconnectRequestResponse(const QString &requestPath, const char *slotName);
     bool subscribePortalSignals();
@@ -92,6 +95,9 @@ private:
     QDBusConnection m_bus;
     QString m_randomSuffix;
     unsigned int m_handleCounter = 0;
+
+    QTimer m_initTimeoutTimer;
+    int m_initTimeoutMs = 10000;
 
     bool m_initializing = false;
     bool m_sessionActive = false;

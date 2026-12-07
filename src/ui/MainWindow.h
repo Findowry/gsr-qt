@@ -7,29 +7,30 @@
 #include "desktop/PortalShortcuts.h"
 
 #include <QMainWindow>
+#include <QTimer>
 #include <QVector>
 
 class QAction;
 class QCheckBox;
 class QCloseEvent;
 class QComboBox;
-class QDoubleSpinBox;
 class QGroupBox;
 class QLabel;
 class QLineEdit;
-class QListWidget;
 class QPlainTextEdit;
 class QPushButton;
-class QScrollArea;
 class QSpinBox;
 class QSplitter;
 class QTabWidget;
 
 namespace gsr {
 
+class AdvancedTab;
 class AudioTracksTab;
 class DbusControlAdaptor;
 class GsrInfoParser;
+class NormalRecordTab;
+class ReplayBufferTab;
 class TrayController;
 
 class MainWindow : public QMainWindow {
@@ -51,8 +52,7 @@ private slots:
     void onStartStopRecording();
     void onPauseResumeRecording();
     void onStartStopReplay();
-    void onSaveFullReplay();
-    void onSavePartialReplay();
+    void onSaveReplay(int seconds);
     void onToggleParallelRecording();
     void onSmartToggleRecordingOrReplay();
 
@@ -69,6 +69,7 @@ private slots:
     void onPortalShortcutsUpdated(const QVector<gsr::PortalShortcutInfo> &shortcuts);
     void onPortalShortcutTriggered(const QString &shortcutId);
     void onPortalError(const QString &error);
+    void onBindShortcutsRequested();
 
     void onOpenOutputFolder();
     void onExportConfig();
@@ -78,6 +79,7 @@ private slots:
     void onLanguageSelected(const QString &langCode);
     void onShowAbout();
 
+    void onShowWindowRequested();
     void onToggleWindowRequested();
     void onQuitRequested();
     void updateLiveCliPreview();
@@ -85,10 +87,10 @@ private slots:
 private:
     void buildMenuBar();
     QWidget *buildCaptureBar();
-    QWidget *buildNormalRecordTab();
-    QWidget *buildReplayTab();
-    QWidget *buildAdvancedTab();
     QWidget *buildBottomLogArea();
+
+    void confirmAndBeginQuit();
+    [[nodiscard]] QString resolvePortalParentWindow() const;
 
     void applyConfigToUi(const AppConfig &config);
     [[nodiscard]] AppConfig collectConfigFromUi() const;
@@ -97,13 +99,9 @@ private:
 
     void populateCaptureTargets(const QString &preferredTarget);
     void populateContainers(const QString &preferredNormal, const QString &preferredReplay);
-    void populateVideoCodecs(const QString &preferredCodec);
     void updateCaptureOptionVisibility();
-    void updateBitrateModeVisibility();
-    void updateYuv444Hint();
     void updateUiLockForState(RecorderController::State state);
     void appendLogLine(const QString &line);
-    [[nodiscard]] static QString formatDuration(qint64 seconds);
 
     GsrInfoParser *m_infoParser = nullptr;
     RecorderController *m_recorder = nullptr;
@@ -114,10 +112,13 @@ private:
     GsrCapabilities m_caps;
     AppConfig m_config;
     bool m_explicitQuit = false;
+    bool m_quitPending = false;
     bool m_suppressPreviewUpdate = false;
     bool m_dbusRegistered = false;
     QString m_dbusErrorMessage;
     double m_logSplitterRatio = 0.78;
+    double m_cliLogSplitterRatio = 0.28;
+    QTimer m_quitTimeoutTimer;
 
     // Menu Actions
     QAction *m_importConfigAction = nullptr;
@@ -127,8 +128,9 @@ private:
     QAction *m_langTrAction = nullptr;
     QAction *m_langEnAction = nullptr;
 
-    // Layout Splitter
+    // Layout Splitters
     QSplitter *m_mainSplitter = nullptr;
+    QSplitter *m_bottomInnerSplitter = nullptr;
 
     // Top Capture Bar
     QGroupBox *m_captureGroup = nullptr;
@@ -145,77 +147,14 @@ private:
 
     // Main Tabs
     QTabWidget *m_tabs = nullptr;
-
-    // Tab 1: Normal Recording
-    QWidget *m_normalSettingsGroup = nullptr;
-    QLineEdit *m_recordDirEdit = nullptr;
-    QComboBox *m_recordContainerCombo = nullptr;
-    QCheckBox *m_recordDateFoldersCheck = nullptr;
-    QPushButton *m_recordStartStopBtn = nullptr;
-    QPushButton *m_recordPauseBtn = nullptr;
-    QLabel *m_recordTimerLabel = nullptr;
-
-    // Tab 2: Replay Buffer
-    QWidget *m_replaySettingsGroup = nullptr;
-    QLineEdit *m_replayDirEdit = nullptr;
-    QComboBox *m_replayContainerCombo = nullptr;
-    QSpinBox *m_replaySecondsSpin = nullptr;
-    QComboBox *m_replayStorageCombo = nullptr;
-    QCheckBox *m_replayRestartOnSaveCheck = nullptr;
-    QCheckBox *m_replayDateFoldersCheck = nullptr;
-    QLineEdit *m_replayParallelDirEdit = nullptr;
-    QPushButton *m_replayStartStopBtn = nullptr;
-    QPushButton *m_replaySaveFullBtn = nullptr;
-    QPushButton *m_replayParallelToggleBtn = nullptr;
-    QVector<QPushButton *> m_replayQuickSaveButtons;
-    QSpinBox *m_replayPartialSecondsSpin = nullptr;
-    QPushButton *m_replaySavePartialBtn = nullptr;
-    QLabel *m_replayTimerLabel = nullptr;
-
-    // Tab 3: Audio Tracks
+    NormalRecordTab *m_normalTab = nullptr;
+    ReplayBufferTab *m_replayTab = nullptr;
     AudioTracksTab *m_audioTab = nullptr;
-
-    // Tab 4: Advanced
-    QScrollArea *m_advancedScroll = nullptr;
-    QWidget *m_advancedContent = nullptr;
-    QComboBox *m_videoCodecCombo = nullptr;
-    QComboBox *m_encoderCombo = nullptr;
-    QCheckBox *m_fallbackCpuCheck = nullptr;
-    QSpinBox *m_fpsSpin = nullptr;
-    QComboBox *m_framerateModeCombo = nullptr;
-    QComboBox *m_bitrateModeCombo = nullptr;
-    QLabel *m_qualityPresetLabel = nullptr;
-    QComboBox *m_qualityPresetCombo = nullptr;
-    QLabel *m_cbrBitrateLabel = nullptr;
-    QSpinBox *m_cbrBitrateSpin = nullptr;
-    QComboBox *m_colorRangeCombo = nullptr;
-    QComboBox *m_pixelFormatCombo = nullptr;
-    QLabel *m_yuv444HintLabel = nullptr;
-    QComboBox *m_tuneCombo = nullptr;
-    QDoubleSpinBox *m_keyintSpin = nullptr;
-    QCheckBox *m_lowPowerCheck = nullptr;
-    QCheckBox *m_excludeMetadataCheck = nullptr;
-    QCheckBox *m_writeFirstFrameTsCheck = nullptr;
-    QLineEdit *m_postScriptEdit = nullptr;
-    QListWidget *m_pluginsList = nullptr;
-    QLineEdit *m_ffmpegOptsEdit = nullptr;
-    QLineEdit *m_ffmpegVideoOptsEdit = nullptr;
-    QLineEdit *m_ffmpegAudioOptsEdit = nullptr;
-    QLineEdit *m_extraArgsEdit = nullptr;
-
-    QCheckBox *m_hideToTrayCheck = nullptr;
-    QCheckBox *m_hideOnStartCheck = nullptr;
-    QCheckBox *m_notifyStartCheck = nullptr;
-    QCheckBox *m_notifyStopCheck = nullptr;
-    QCheckBox *m_notifySavedCheck = nullptr;
-
-    QLabel *m_dbusStatusLabel = nullptr;
-    QLabel *m_portalStatusLabel = nullptr;
-    QPushButton *m_bindShortcutsBtn = nullptr;
+    AdvancedTab *m_advancedTab = nullptr;
 
     // Bottom Preview & Logs
     QWidget *m_bottomLogPane = nullptr;
-    QLineEdit *m_cliPreviewEdit = nullptr;
+    QPlainTextEdit *m_cliPreviewEdit = nullptr;
     QPlainTextEdit *m_logView = nullptr;
 };
 

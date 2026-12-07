@@ -4,4 +4,10 @@ build/
 .idea/
 *.user
 compile_commands.json
-tests/fixtures/sistem-cli-info.txt
+packaging/arch/src/
+packaging/arch/pkg/
+*.pkg.tar.*
+*.plan.md
+PLAN.md
+plan.md
+HEALTH.md

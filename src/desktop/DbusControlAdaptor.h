@@ -21,7 +21,10 @@ public:
                                 const QDBusConnection &bus = QDBusConnection::sessionBus(),
                                 QString *errorOut = nullptr);
 
+    static bool activateExistingInstance(const QDBusConnection &bus = QDBusConnection::sessionBus());
+
 public slots:
+    void ShowWindow();
     void ToggleRecording();
     void SaveReplay();
     void SavePartialReplay(int seconds);
@@ -29,6 +32,7 @@ public slots:
     void ToggleParallelRecording();
 
 signals:
+    void showWindowRequested();
     void toggleRecordingRequested();
     void saveReplayRequested();
     void savePartialReplayRequested(int seconds);

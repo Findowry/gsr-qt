@@ -1,7 +1,9 @@
 #include "core/CommandBuilder.h"
+#include "core/FormatUtils.h"
 #include "core/GsrInfoParser.h"
 
 #include <QFile>
+#include <QTemporaryDir>
 #include <QtTest>
 
 class TestCommandBuilder : public QObject {
@@ -17,6 +19,7 @@ private slots:
     void multiTrackAudioFormatting();
     void warningsForFlacYuv444AndPortalHdr();
     void validationRejectsInvalidInputs();
+    void formatUtilsShellQuotingAndDuration();
 };
 
 gsr::GsrCapabilities TestCommandBuilder::loadSampleCaps() {
@@ -60,6 +63,15 @@ void TestCommandBuilder::normalRecordingDefaultAndDateFolders() {
 }
 
 void TestCommandBuilder::replayBufferWithFullAdvancedOptions() {
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString scriptPath = tempDir.filePath(QStringLiteral("notify.sh"));
+    QFile scriptFile(scriptPath);
+    QVERIFY(scriptFile.open(QIODevice::WriteOnly));
+    scriptFile.write("#!/bin/sh\nexit 0\n");
+    scriptFile.close();
+    QVERIFY(scriptFile.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+
     const gsr::GsrCapabilities caps = loadSampleCaps();
     gsr::AppConfig cfg = gsr::AppConfig::createDefault();
     cfg.capture.target = QStringLiteral("region");
@@ -91,7 +103,7 @@ void TestCommandBuilder::replayBufferWithFullAdvancedOptions() {
     cfg.advanced.lowPower = true;
     cfg.advanced.excludeMetadata = true;
     cfg.advanced.writeFirstFrameTs = true;
-    cfg.advanced.postRecordScript = QStringLiteral("/tmp/notify.sh");
+    cfg.advanced.postRecordScript = scriptPath;
     cfg.advanced.plugins = {QStringLiteral("/tmp/p1.so"), QStringLiteral("/tmp/p2.so")};
     cfg.advanced.ffmpegOpts = QStringLiteral("movflags=+faststart");
     cfg.advanced.ffmpegVideoOpts = QStringLiteral("bf=2");
@@ -139,7 +151,7 @@ void TestCommandBuilder::replayBufferWithFullAdvancedOptions() {
     expectFlag(QStringLiteral("-low-power"), QStringLiteral("yes"));
     expectFlag(QStringLiteral("-exclude-metadata"), QStringLiteral("yes"));
     expectFlag(QStringLiteral("-write-first-frame-ts"), QStringLiteral("yes"));
-    expectFlag(QStringLiteral("-sc"), QStringLiteral("/tmp/notify.sh"));
+    expectFlag(QStringLiteral("-sc"), scriptPath);
     expectFlag(QStringLiteral("-ffmpeg-opts"), QStringLiteral("movflags=+faststart"));
     expectFlag(QStringLiteral("-ffmpeg-video-opts"), QStringLiteral("bf=2"));
     expectFlag(QStringLiteral("-ffmpeg-audio-opts"), QStringLiteral("vbr=on"));
@@ -189,7 +201,9 @@ void TestCommandBuilder::multiTrackAudioFormatting() {
     gsr::AudioTrackConfig t1;
     t1.title = QStringLiteral("Game|Audio");
     t1.sources.append({gsr::AudioInputSource::Type::Device, QStringLiteral("default_output")});
+    t1.sources.append({gsr::AudioInputSource::Type::Device, QStringLiteral("alsa|sink.0")});
     t1.sources.append({gsr::AudioInputSource::Type::Application, QStringLiteral("Firefox")});
+    t1.sources.append({gsr::AudioInputSource::Type::CustomApplication, QStringLiteral("my|app")});
 
     gsr::AudioTrackConfig t2;
     t2.invertAppAudio = true;
@@ -210,7 +224,7 @@ void TestCommandBuilder::multiTrackAudioFormatting() {
     }
 
     QCOMPARE(audioFlags.size(), 2);
-    QCOMPARE(audioFlags[0], QStringLiteral("name:Game_Audio|default_output|app:Firefox"));
+    QCOMPARE(audioFlags[0], QStringLiteral("name:Game_Audio|default_output|device:alsa_sink.0|app:Firefox|app:my_app"));
     QCOMPARE(audioFlags[1], QStringLiteral("app-inverse:"));
 }
 
@@ -251,6 +265,59 @@ void TestCommandBuilder::validationRejectsInvalidInputs() {
     const gsr::BuildResult longIpc = gsr::CommandBuilder::build(cfg, caps, badIpc);
     QCOMPARE(longIpc.ok, false);
     QVERIFY(!longIpc.error.isEmpty());
+
+    // Post-recording script missing
+    cfg.advanced.postRecordScript = QStringLiteral("/nonexistent/path/post_hook.sh");
+    const gsr::BuildResult missingScript = gsr::CommandBuilder::build(cfg, caps);
+    QCOMPARE(missingScript.ok, false);
+    QVERIFY(missingScript.error.contains(QStringLiteral("does not exist")));
+
+    // Post-recording script not executable
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString nonExecPath = tempDir.filePath(QStringLiteral("noexec.sh"));
+    QFile nonExecFile(nonExecPath);
+    QVERIFY(nonExecFile.open(QIODevice::WriteOnly));
+    nonExecFile.write("#!/bin/sh\n");
+    nonExecFile.close();
+    QVERIFY(nonExecFile.setPermissions(QFile::ReadOwner | QFile::WriteOwner));
+    cfg.advanced.postRecordScript = nonExecPath;
+    const gsr::BuildResult nonExecRes = gsr::CommandBuilder::build(cfg, caps);
+    QCOMPARE(nonExecRes.ok, false);
+    QVERIFY(nonExecRes.error.contains(QStringLiteral("executable")));
+    cfg.advanced.postRecordScript.clear();
+
+    // Extra CLI args: unclosed quote
+    cfg.advanced.extraCliArgs = QStringLiteral("-gl-debug \"yes");
+    const gsr::BuildResult unclosedQuote = gsr::CommandBuilder::build(cfg, caps);
+    QCOMPARE(unclosedQuote.ok, false);
+    QVERIFY(unclosedQuote.error.contains(QStringLiteral("quote")));
+
+    // Extra CLI args: conflicting flags -ipc, -o, -w
+    for (const QString &flag : {QStringLiteral("-ipc /tmp/x"), QStringLiteral("-o /tmp/a.mkv"), QStringLiteral("-w DP-1")}) {
+        cfg.advanced.extraCliArgs = flag;
+        const gsr::BuildResult conflictRes = gsr::CommandBuilder::build(cfg, caps);
+        QCOMPARE(conflictRes.ok, false);
+        QVERIFY(!conflictRes.error.isEmpty());
+    }
+}
+
+void TestCommandBuilder::formatUtilsShellQuotingAndDuration() {
+    QCOMPARE(gsr::formatDuration(-5), QStringLiteral("00:00:00"));
+    QCOMPARE(gsr::formatDuration(3661), QStringLiteral("01:01:01"));
+
+    QCOMPARE(gsr::shellQuoteArg(QStringLiteral("-w")), QStringLiteral("-w"));
+    QCOMPARE(gsr::shellQuoteArg(QStringLiteral("HDMI-A-1")), QStringLiteral("HDMI-A-1"));
+    QCOMPARE(gsr::shellQuoteArg(QStringLiteral("/home/user/My Videos/clip.mkv")),
+             QStringLiteral("'/home/user/My Videos/clip.mkv'"));
+    QCOMPARE(gsr::shellQuoteArg(QStringLiteral("name:Game + Mic|default_output")),
+             QStringLiteral("'name:Game + Mic|default_output'"));
+    QCOMPARE(gsr::shellQuoteArg(QStringLiteral("it's")), QStringLiteral("'it'\\''s'"));
+
+    QCOMPARE(
+        gsr::formatShellCommand(QStringLiteral("gpu-screen-recorder"),
+                                {QStringLiteral("-o"), QStringLiteral("/tmp/My Videos/a.mkv")}),
+        QStringLiteral("gpu-screen-recorder -o '/tmp/My Videos/a.mkv'"));
 }
 
 QTEST_MAIN(TestCommandBuilder)

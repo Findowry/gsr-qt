@@ -34,6 +34,9 @@ void TestAppConfig::defaultsAreSensible() {
     QCOMPARE(cfg.ui.notifyOnSaved, true);
     QCOMPARE(cfg.ui.showLogPanel, true);
     QCOMPARE(cfg.ui.logSplitterRatio, 0.78);
+    QCOMPARE(cfg.ui.cliLogSplitterRatio, 0.28);
+    QCOMPARE(cfg.ui.windowWidth, 800);
+    QCOMPARE(cfg.ui.windowHeight, 760);
     QCOMPARE(cfg.ui.language, QStringLiteral("system"));
 }
 
@@ -111,6 +114,9 @@ void TestAppConfig::jsonRoundTripSaveAndLoad() {
     cfg.ui.notifyOnSaved = false;
     cfg.ui.showLogPanel = false;
     cfg.ui.logSplitterRatio = 0.62;
+    cfg.ui.cliLogSplitterRatio = 0.42;
+    cfg.ui.windowWidth = 1280;
+    cfg.ui.windowHeight = 900;
     cfg.ui.language = QStringLiteral("tr");
 
     QString saveErr;
@@ -151,6 +157,9 @@ void TestAppConfig::outOfRangeValuesAreClamped() {
 
     QJsonObject uiObj;
     uiObj.insert(QStringLiteral("logSplitterRatio"), 1.5);
+    uiObj.insert(QStringLiteral("cliLogSplitterRatio"), 1.5);
+    uiObj.insert(QStringLiteral("windowWidth"), 99999);
+    uiObj.insert(QStringLiteral("windowHeight"), 99999);
 
     QJsonObject root;
     root.insert(QStringLiteral("replay"), replayObj);
@@ -165,12 +174,21 @@ void TestAppConfig::outOfRangeValuesAreClamped() {
     QCOMPARE(cfg.advanced.pixelFormat, QStringLiteral("yuv420"));
     QCOMPARE(cfg.advanced.keyintSeconds, 500.0);
     QCOMPARE(cfg.ui.logSplitterRatio, 0.95);
+    QCOMPARE(cfg.ui.cliLogSplitterRatio, 0.90);
+    QCOMPARE(cfg.ui.windowWidth, 7680);
+    QCOMPARE(cfg.ui.windowHeight, 4320);
 
     uiObj.insert(QStringLiteral("logSplitterRatio"), 0.05);
+    uiObj.insert(QStringLiteral("cliLogSplitterRatio"), 0.02);
+    uiObj.insert(QStringLiteral("windowWidth"), 100);
+    uiObj.insert(QStringLiteral("windowHeight"), 100);
     uiObj.insert(QStringLiteral("language"), QStringLiteral("fr"));
     root.insert(QStringLiteral("ui"), uiObj);
     const gsr::AppConfig clampedLow = gsr::AppConfig::fromJson(root);
     QCOMPARE(clampedLow.ui.logSplitterRatio, 0.10);
+    QCOMPARE(clampedLow.ui.cliLogSplitterRatio, 0.10);
+    QCOMPARE(clampedLow.ui.windowWidth, 480);
+    QCOMPARE(clampedLow.ui.windowHeight, 400);
     QCOMPARE(clampedLow.ui.language, QStringLiteral("system"));
 }
 

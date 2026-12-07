@@ -1,5 +1,7 @@
 #include "RecorderController.h"
 
+#include "FormatUtils.h"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -9,7 +11,9 @@
 #include <QLocalSocket>
 #include <QStandardPaths>
 
+#include <cerrno>
 #include <csignal>
+#include <cstring>
 
 namespace gsr {
 
@@ -31,6 +35,10 @@ int signalForReplaySeconds(int seconds) {
     return SIGUSR1;
 }
 
+QString errnoString(int errNum) {
+    return QString::fromLocal8Bit(std::strerror(errNum));
+}
+
 } // namespace
 
 RecorderController::RecorderController(QObject *parent)
@@ -42,7 +50,7 @@ RecorderController::RecorderController(QObject *parent)
     m_stopEscalationTimer.setInterval(5000);
     connect(&m_stopEscalationTimer, &QTimer::timeout, this, [this]() {
         if (m_process && m_process->state() != QProcess::NotRunning) {
-            emit logMessage(QStringLiteral("gpu-screen-recorder did not exit after SIGINT; escalating to SIGTERM."));
+            emit logMessage(tr("gpu-screen-recorder did not exit after SIGINT; escalating to SIGTERM."));
             m_process->terminate();
         }
     });
@@ -61,7 +69,10 @@ RecorderController::~RecorderController() {
             }
             if (!m_process->waitForFinished(2000)) {
                 m_process->terminate();
-                m_process->waitForFinished(500);
+                if (!m_process->waitForFinished(500)) {
+                    m_process->kill();
+                    m_process->waitForFinished(500);
+                }
             }
         }
         m_process.clear();
@@ -151,6 +162,35 @@ QString RecorderController::activeIpcSocketPath() const {
     return m_ipcSocketPath;
 }
 
+bool RecorderController::isInsideParallelDir(const QString &filePath) const {
+    if (m_parallelRecordDir.isEmpty() || filePath.isEmpty())
+        return false;
+    const QString cleanFile = QDir::cleanPath(filePath);
+    const QString prefix = m_parallelRecordDir.endsWith(QLatin1Char('/'))
+        ? m_parallelRecordDir
+        : (m_parallelRecordDir + QLatin1Char('/'));
+    return cleanFile.startsWith(prefix);
+}
+
+bool RecorderController::markPathHandledIfNew(const QString &filePath) {
+    if (filePath.isEmpty())
+        return false;
+    if (m_handledSavedPaths.contains(filePath))
+        return false;
+    m_handledSavedPaths.append(filePath);
+    if (m_handledSavedPaths.size() > 32) {
+        m_handledSavedPaths.removeFirst();
+    }
+    return true;
+}
+
+void RecorderController::resetInFlightFlags() {
+    m_stopInFlight = false;
+    m_pauseInFlight = false;
+    m_replaySaveInFlight = false;
+    m_parallelToggleInFlight = false;
+}
+
 void RecorderController::cleanupSocketFile() {
     if (m_customTestSocketPath.isEmpty() && !m_ipcSocketPath.isEmpty()) {
         QFile::remove(m_ipcSocketPath);
@@ -188,7 +228,7 @@ void RecorderController::updatePausedTiming(bool paused) {
 
 bool RecorderController::start(const AppConfig &config, const GsrCapabilities &caps, RecordingMode mode) {
     if (isActive()) {
-        emit errorOccurred(QStringLiteral("A recording or replay session is already running."));
+        emit errorOccurred(tr("A recording or replay session is already running."));
         return false;
     }
 
@@ -215,40 +255,43 @@ bool RecorderController::start(const AppConfig &config, const GsrCapabilities &c
 
     for (const QString &warn : built.warnings) {
         emit warningMessage(warn);
-        emit logMessage(QStringLiteral("Warning: ") + warn);
+        emit logMessage(tr("Warning: %1").arg(warn));
     }
 
     if (mode == RecordingMode::Normal) {
         const QFileInfo outInfo(built.resolvedOutputPath);
         if (!QDir().mkpath(outInfo.dir().absolutePath())) {
             cleanupSocketFile();
-            emit errorOccurred(QStringLiteral("Failed to create output directory: %1").arg(outInfo.dir().absolutePath()));
+            emit errorOccurred(tr("Failed to create output directory: %1").arg(outInfo.dir().absolutePath()));
             return false;
         }
     } else {
         if (!QDir().mkpath(built.resolvedOutputPath)) {
             cleanupSocketFile();
-            emit errorOccurred(QStringLiteral("Failed to create replay directory: %1").arg(built.resolvedOutputPath));
+            emit errorOccurred(tr("Failed to create replay directory: %1").arg(built.resolvedOutputPath));
             return false;
         }
         const QString parallelDir = config.replay.parallelRecordDir.trimmed();
         if (!parallelDir.isEmpty() && !QDir().mkpath(parallelDir)) {
             cleanupSocketFile();
-            emit errorOccurred(QStringLiteral("Failed to create parallel recording directory: %1").arg(parallelDir));
+            emit errorOccurred(tr("Failed to create parallel recording directory: %1").arg(parallelDir));
             return false;
         }
     }
 
     m_mode = mode;
     m_expectedOutputPath = built.resolvedOutputPath;
+    m_parallelRecordDir = (mode == RecordingMode::Replay && !config.replay.parallelRecordDir.trimmed().isEmpty())
+        ? QDir::cleanPath(config.replay.parallelRecordDir.trimmed())
+        : QString();
     m_lastSavedFilePath.clear();
-    m_lastIpcReplayPath.clear();
-    m_lastIpcParallelPath.clear();
+    m_handledSavedPaths.clear();
     m_stdoutBuffer.clear();
     m_stderrBuffer.clear();
     m_stopRequestedByUser = false;
     m_parallelRecordingActive = false;
-    m_hasParallelRecordDir = (mode == RecordingMode::Replay && !config.replay.parallelRecordDir.trimmed().isEmpty());
+    m_hasParallelRecordDir = !m_parallelRecordDir.isEmpty();
+    resetInFlightFlags();
 
     auto *proc = new QProcess(this);
     proc->setProcessChannelMode(QProcess::SeparateChannels);
@@ -261,7 +304,7 @@ bool RecorderController::start(const AppConfig &config, const GsrCapabilities &c
     connect(proc, &QProcess::finished, this, &RecorderController::onProcessFinished);
 
     emit commandPreviewReady(m_binaryPath, built.arguments);
-    emit logMessage(QStringLiteral("Starting: %1 %2").arg(m_binaryPath, built.arguments.join(QLatin1Char(' '))));
+    emit logMessage(tr("Starting: %1").arg(formatShellCommand(m_binaryPath, built.arguments)));
 
     setState(State::Starting);
     proc->start(m_binaryPath, built.arguments);
@@ -269,10 +312,11 @@ bool RecorderController::start(const AppConfig &config, const GsrCapabilities &c
 }
 
 void RecorderController::stop() {
-    if (!m_process || m_process->state() == QProcess::NotRunning) {
+    if (!m_process || m_process->state() == QProcess::NotRunning || m_stopInFlight) {
         return;
     }
 
+    m_stopInFlight = true;
     m_stopRequestedByUser = true;
     setState(State::Stopping);
 
@@ -281,6 +325,7 @@ void RecorderController::stop() {
         QJsonValue(),
         m_ipcDeferredTimeoutMs,
         [this](bool ok, const QString &replyData, const QString &error) {
+            m_stopInFlight = false;
             if (ok) {
                 if (!replyData.isEmpty()) {
                     m_lastSavedFilePath = replyData;
@@ -291,16 +336,25 @@ void RecorderController::stop() {
                 return;
             }
 
-            emit logMessage(QStringLiteral("IPC stop failed (%1); falling back to SIGINT.").arg(error));
+            emit logMessage(tr("IPC stop failed (%1); falling back to SIGINT.").arg(error));
             sendStopSignalFallback();
         });
 }
 
 void RecorderController::saveReplay(int seconds, std::optional<bool> restartReplay) {
-    if (m_process && m_mode != RecordingMode::Replay) {
-        emit errorOccurred(QStringLiteral("Replay save is only available in Replay mode."));
+    const bool hasTestSocketOnly = !m_process && !m_customTestSocketPath.isEmpty();
+    if (!m_process && !hasTestSocketOnly) {
         return;
     }
+    if (m_process && (m_mode != RecordingMode::Replay || m_state != State::Replaying)) {
+        emit errorOccurred(tr("Replay save is only available in Replay mode."));
+        return;
+    }
+    if (m_replaySaveInFlight) {
+        return;
+    }
+
+    m_replaySaveInFlight = true;
 
     QJsonValue data;
     if (seconds > 0 || restartReplay.has_value()) {
@@ -319,32 +373,45 @@ void RecorderController::saveReplay(int seconds, std::optional<bool> restartRepl
         data,
         m_ipcDeferredTimeoutMs,
         [this, seconds](bool ok, const QString &replyData, const QString &error) {
+            m_replaySaveInFlight = false;
             if (ok) {
                 if (!replyData.isEmpty()) {
-                    m_lastIpcReplayPath = replyData;
-                    emit replaySaved(replyData);
+                    if (markPathHandledIfNew(replyData)) {
+                        emit replaySaved(replyData);
+                    }
                 } else {
                     emit replaySaved(m_expectedOutputPath);
                 }
                 return;
             }
 
-            emit logMessage(QStringLiteral("IPC save-replay failed (%1); falling back to signal.").arg(error));
+            emit logMessage(tr("IPC save-replay failed (%1); falling back to signal.").arg(error));
             sendSaveReplaySignalFallback(seconds);
         });
 }
 
 void RecorderController::setPaused(bool paused) {
-    if (m_process && m_mode != RecordingMode::Normal) {
-        emit errorOccurred(QStringLiteral("Pause is only supported in Normal recording mode."));
+    const bool hasTestSocketOnly = !m_process && !m_customTestSocketPath.isEmpty();
+    if (!m_process && !hasTestSocketOnly) {
         return;
     }
+    if (m_process && (m_mode != RecordingMode::Normal ||
+                      (m_state != State::Recording && m_state != State::Paused))) {
+        emit errorOccurred(tr("Pause is only supported in Normal recording mode."));
+        return;
+    }
+    if (m_pauseInFlight) {
+        return;
+    }
+
+    m_pauseInFlight = true;
 
     sendIpcCommand(
         QStringLiteral("set-paused"),
         QJsonValue(paused),
         m_ipcImmediateTimeoutMs,
         [this, paused](bool ok, const QString &, const QString &error) {
+            m_pauseInFlight = false;
             if (ok) {
                 if (m_process) {
                     updatePausedTiming(paused);
@@ -352,30 +419,44 @@ void RecorderController::setPaused(bool paused) {
                 return;
             }
 
-            emit logMessage(QStringLiteral("IPC set-paused failed (%1); falling back to SIGUSR2.").arg(error));
+            emit logMessage(tr("IPC set-paused failed (%1); falling back to SIGUSR2.").arg(error));
             if (m_process && m_process->state() != QProcess::NotRunning) {
                 const bool currentlyPaused = (m_state == State::Paused);
                 if (currentlyPaused != paused) {
                     const qint64 pid = m_process->processId();
-                    if (pid > 0) {
-                        ::kill(static_cast<pid_t>(pid), SIGUSR2);
+                    if (pid > 0 && ::kill(static_cast<pid_t>(pid), SIGUSR2) == 0) {
+                        updatePausedTiming(paused);
+                    } else {
+                        emit errorOccurred(tr("Failed to send SIGUSR2 to gpu-screen-recorder: %1")
+                                               .arg(pid > 0 ? errnoString(errno) : tr("invalid PID")));
                     }
-                    updatePausedTiming(paused);
                 }
             }
         });
 }
 
 void RecorderController::togglePause() {
+    if (!m_process && m_customTestSocketPath.isEmpty()) {
+        return;
+    }
     setPaused(m_state != State::Paused);
 }
 
 void RecorderController::toggleParallelRecording() {
-    if (m_process && (m_state != State::Replaying || !m_hasParallelRecordDir)) {
-        emit errorOccurred(
-            QStringLiteral("Parallel recording (-ro) requires active Replay mode with a configured -ro directory."));
+    const bool hasTestSocketOnly = !m_process && !m_customTestSocketPath.isEmpty();
+    if (!m_process && !hasTestSocketOnly) {
         return;
     }
+    if (m_process && (m_state != State::Replaying || !m_hasParallelRecordDir)) {
+        emit errorOccurred(
+            tr("Parallel recording (-ro) requires active Replay mode with a configured -ro directory."));
+        return;
+    }
+    if (m_parallelToggleInFlight) {
+        return;
+    }
+
+    m_parallelToggleInFlight = true;
 
     if (!m_parallelRecordingActive) {
         sendIpcCommand(
@@ -383,20 +464,23 @@ void RecorderController::toggleParallelRecording() {
             QJsonValue(),
             m_ipcImmediateTimeoutMs,
             [this](bool ok, const QString &, const QString &error) {
+                m_parallelToggleInFlight = false;
                 if (ok) {
                     m_parallelRecordingActive = true;
                     emit parallelRecordingChanged(true, QString());
                     return;
                 }
 
-                emit logMessage(QStringLiteral("IPC start-replay-recording failed (%1); falling back to SIGRTMIN.").arg(error));
+                emit logMessage(tr("IPC start-replay-recording failed (%1); falling back to SIGRTMIN.").arg(error));
                 if (m_process && m_process->state() != QProcess::NotRunning) {
                     const qint64 pid = m_process->processId();
-                    if (pid > 0) {
-                        ::kill(static_cast<pid_t>(pid), SIGRTMIN);
+                    if (pid > 0 && ::kill(static_cast<pid_t>(pid), SIGRTMIN) == 0) {
+                        m_parallelRecordingActive = true;
+                        emit parallelRecordingChanged(true, QString());
+                    } else {
+                        emit errorOccurred(tr("Failed to send SIGRTMIN to gpu-screen-recorder: %1")
+                                               .arg(pid > 0 ? errnoString(errno) : tr("invalid PID")));
                     }
-                    m_parallelRecordingActive = true;
-                    emit parallelRecordingChanged(true, QString());
                 }
             });
     } else {
@@ -405,21 +489,26 @@ void RecorderController::toggleParallelRecording() {
             QJsonValue(),
             m_ipcDeferredTimeoutMs,
             [this](bool ok, const QString &replyData, const QString &error) {
+                m_parallelToggleInFlight = false;
                 if (ok) {
                     m_parallelRecordingActive = false;
-                    m_lastIpcParallelPath = replyData;
+                    if (!replyData.isEmpty()) {
+                        markPathHandledIfNew(replyData);
+                    }
                     emit parallelRecordingChanged(false, replyData);
                     return;
                 }
 
-                emit logMessage(QStringLiteral("IPC stop-replay-recording failed (%1); falling back to SIGRTMIN.").arg(error));
+                emit logMessage(tr("IPC stop-replay-recording failed (%1); falling back to SIGRTMIN.").arg(error));
                 if (m_process && m_process->state() != QProcess::NotRunning) {
                     const qint64 pid = m_process->processId();
-                    if (pid > 0) {
-                        ::kill(static_cast<pid_t>(pid), SIGRTMIN);
+                    if (pid > 0 && ::kill(static_cast<pid_t>(pid), SIGRTMIN) == 0) {
+                        m_parallelRecordingActive = false;
+                        emit parallelRecordingChanged(false, QString());
+                    } else {
+                        emit errorOccurred(tr("Failed to send SIGRTMIN to gpu-screen-recorder: %1")
+                                               .arg(pid > 0 ? errnoString(errno) : tr("invalid PID")));
                     }
-                    m_parallelRecordingActive = false;
-                    emit parallelRecordingChanged(false, QString());
                 }
             });
     }
@@ -471,7 +560,7 @@ void RecorderController::sendIpcCommand(
     const QString sockPath = activeIpcSocketPath();
     if (sockPath.isEmpty()) {
         if (callback) {
-            callback(false, QString(), QStringLiteral("No IPC socket path configured"));
+            callback(false, QString(), tr("No IPC socket path configured"));
         }
         return;
     }
@@ -494,10 +583,12 @@ void RecorderController::sendIpcCommand(
     struct SharedState {
         QByteArray recvBuffer;
         bool finished = false;
+        std::function<void(bool, const QString &, const QString &)> cb;
     };
     auto shared = std::make_shared<SharedState>();
+    shared->cb = std::move(callback);
 
-    auto complete = [socket, timer, shared, cb = std::move(callback)](bool ok, const QString &replyData, const QString &error) mutable {
+    auto complete = [socket, timer, shared](bool ok, const QString &replyData, const QString &error) {
         if (shared->finished)
             return;
         shared->finished = true;
@@ -507,20 +598,21 @@ void RecorderController::sendIpcCommand(
             socket->abort();
         }
         socket->deleteLater();
+        auto cb = std::move(shared->cb);
         if (cb) {
             cb(ok, replyData, error);
         }
     };
 
-    connect(timer, &QTimer::timeout, this, [complete]() mutable {
-        complete(false, QString(), QStringLiteral("IPC request timed out"));
+    connect(timer, &QTimer::timeout, this, [complete]() {
+        complete(false, QString(), tr("IPC request timed out"));
     });
 
-    connect(socket, &QLocalSocket::errorOccurred, this, [socket, complete](QLocalSocket::LocalSocketError) mutable {
+    connect(socket, &QLocalSocket::errorOccurred, this, [socket, complete](QLocalSocket::LocalSocketError) {
         complete(false, QString(), socket->errorString());
     });
 
-    connect(socket, &QLocalSocket::connected, this, [socket, payload, complete]() mutable {
+    connect(socket, &QLocalSocket::connected, this, [socket, payload, complete]() {
         if (socket->write(payload) == -1) {
             complete(false, QString(), socket->errorString());
             return;
@@ -528,8 +620,13 @@ void RecorderController::sendIpcCommand(
         socket->flush();
     });
 
-    connect(socket, &QLocalSocket::readyRead, this, [socket, reqId, shared, complete]() mutable {
+    connect(socket, &QLocalSocket::readyRead, this, [socket, reqId, shared, complete]() {
         shared->recvBuffer.append(socket->readAll());
+        if (shared->recvBuffer.size() > kMaxIpcReplyBytes) {
+            complete(false, QString(), tr("IPC reply exceeded 64 KB size limit"));
+            return;
+        }
+
         const qsizetype nlPos = shared->recvBuffer.indexOf('\n');
         if (nlPos < 0)
             return;
@@ -538,14 +635,14 @@ void RecorderController::sendIpcCommand(
         QJsonParseError parseError;
         const QJsonDocument doc = QJsonDocument::fromJson(line, &parseError);
         if (parseError.error != QJsonParseError::NoError || !doc.isObject()) {
-            complete(false, QString(), QStringLiteral("Invalid JSON reply from IPC server"));
+            complete(false, QString(), tr("Invalid JSON reply from IPC server"));
             return;
         }
 
         const QJsonObject obj = doc.object();
         const std::int64_t replyId = static_cast<std::int64_t>(obj.value(QStringLiteral("id")).toInteger(-1));
         if (replyId != reqId) {
-            complete(false, QString(), QStringLiteral("Mismatched IPC reply id"));
+            complete(false, QString(), tr("Mismatched IPC reply id"));
             return;
         }
 
@@ -554,7 +651,7 @@ void RecorderController::sendIpcCommand(
         if (resultStr == QLatin1String("ok")) {
             complete(true, dataStr, QString());
         } else {
-            complete(false, QString(), dataStr.isEmpty() ? QStringLiteral("IPC command returned error") : dataStr);
+            complete(false, QString(), dataStr.isEmpty() ? tr("IPC command returned error") : dataStr);
         }
     });
 
@@ -568,8 +665,12 @@ void RecorderController::sendStopSignalFallback() {
 
     const qint64 pid = m_process->processId();
     if (pid > 0) {
-        ::kill(static_cast<pid_t>(pid), SIGINT);
-        m_stopEscalationTimer.start();
+        if (::kill(static_cast<pid_t>(pid), SIGINT) == 0) {
+            m_stopEscalationTimer.start();
+        } else {
+            emit logMessage(tr("Failed to send SIGINT (%1); escalating to SIGTERM.").arg(errnoString(errno)));
+            m_process->terminate();
+        }
     } else {
         m_process->terminate();
     }
@@ -586,10 +687,13 @@ void RecorderController::sendSaveReplaySignalFallback(int seconds) {
     const int sig = signalForReplaySeconds(seconds);
     if (seconds > 0 && sig == SIGUSR1) {
         emit warningMessage(
-            QStringLiteral("Requested %1s replay duration has no dedicated POSIX signal; saving full buffer via SIGUSR1.")
+            tr("Requested %1s replay duration has no dedicated POSIX signal; saving full buffer via SIGUSR1.")
                 .arg(seconds));
     }
-    ::kill(static_cast<pid_t>(pid), sig);
+    if (::kill(static_cast<pid_t>(pid), sig) != 0) {
+        emit errorOccurred(tr("Failed to send replay save signal to gpu-screen-recorder: %1")
+                               .arg(errnoString(errno)));
+    }
 }
 
 void RecorderController::onProcessStarted() {
@@ -638,10 +742,17 @@ void RecorderController::processOutputLine(const QString &line, bool isStderr) {
 
     if (!isStderr && line.startsWith(QLatin1Char('/'))) {
         m_lastSavedFilePath = line;
-        if (m_mode == RecordingMode::Replay &&
-            line != m_lastIpcReplayPath &&
-            line != m_lastIpcParallelPath) {
-            emit replaySaved(line);
+        if (m_mode == RecordingMode::Replay) {
+            if (isInsideParallelDir(line)) {
+                if (!m_parallelToggleInFlight && markPathHandledIfNew(line)) {
+                    m_parallelRecordingActive = false;
+                    emit parallelRecordingChanged(false, line);
+                }
+                return;
+            }
+            if (!m_parallelToggleInFlight && markPathHandledIfNew(line)) {
+                emit replaySaved(line);
+            }
         }
     }
 }
@@ -649,21 +760,22 @@ void RecorderController::processOutputLine(const QString &line, bool isStderr) {
 void RecorderController::onProcessError(QProcess::ProcessError error) {
     if (error == QProcess::FailedToStart) {
         m_stopEscalationTimer.stop();
+        resetInFlightFlags();
         resetTiming();
         const QString msg = m_process
-            ? QStringLiteral("Failed to launch '%1': %2").arg(m_binaryPath, m_process->errorString())
-            : QStringLiteral("Failed to launch '%1'.").arg(m_binaryPath);
+            ? tr("Failed to launch '%1': %2").arg(m_binaryPath, m_process->errorString())
+            : tr("Failed to launch '%1'.").arg(m_binaryPath);
         if (m_process) {
             m_process->deleteLater();
             m_process.clear();
         }
         cleanupSocketFile();
         if (m_parallelRecordingActive) {
-        m_parallelRecordingActive = false;
-        emit parallelRecordingChanged(false, QString());
-    }
+            m_parallelRecordingActive = false;
+            emit parallelRecordingChanged(false, QString());
+        }
 
-    setState(State::Idle);
+        setState(State::Idle);
         emit errorOccurred(msg);
         emit recordingFinished(QString(), false, msg);
     }
@@ -671,6 +783,7 @@ void RecorderController::onProcessError(QProcess::ProcessError error) {
 
 void RecorderController::onProcessFinished(int exitCode, QProcess::ExitStatus exitStatus) {
     m_stopEscalationTimer.stop();
+    resetInFlightFlags();
 
     if (!m_stdoutBuffer.trimmed().isEmpty()) {
         processOutputLine(m_stdoutBuffer.trimmed(), false);

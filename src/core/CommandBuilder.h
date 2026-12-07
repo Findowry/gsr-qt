@@ -3,6 +3,7 @@
 #include "AppConfig.h"
 #include "GsrInfo.h"
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QString>
 #include <QStringList>
@@ -29,11 +30,16 @@ struct BuildResult {
 };
 
 class CommandBuilder {
+    Q_DECLARE_TR_FUNCTIONS(gsr::CommandBuilder)
+
 public:
     [[nodiscard]] static QString containerToMuxer(const QString &container);
     [[nodiscard]] static QString containerToExtension(const QString &container);
     [[nodiscard]] static QString formatAudioTrackArg(const AudioTrackConfig &track, bool supportsAppAudio);
     [[nodiscard]] static bool isValidRegionGeometry(const QString &geometry);
+    [[nodiscard]] static bool validateExtraCliArgs(const QString &extraArgs,
+                                                   QStringList *parsedArgsOut = nullptr,
+                                                   QString *errorOut = nullptr);
 
     [[nodiscard]] static BuildResult build(const AppConfig &config,
                                            const GsrCapabilities &caps,

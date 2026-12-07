@@ -1,5 +1,7 @@
 #include "TrayController.h"
 
+#include "core/FormatUtils.h"
+
 #include <QAction>
 #include <QImage>
 #include <QMenu>
@@ -9,6 +11,11 @@
 #include <QWidget>
 
 namespace gsr {
+
+namespace {
+constexpr int kTrayRetryIntervalMs = 2000;
+constexpr int kMaxTrayRetries = 30;
+} // namespace
 
 TrayController::TrayController(QObject *parent)
     : QObject(parent) {
@@ -20,11 +27,15 @@ TrayController::TrayController(QObject *parent)
     buildMenu();
     m_trayIcon->setContextMenu(m_menu);
 
+    m_trayRetryTimer.setInterval(kTrayRetryIntervalMs);
+    connect(&m_trayRetryTimer, &QTimer::timeout, this, &TrayController::tryShowTrayIcon);
+
     connect(m_trayIcon, &QSystemTrayIcon::activated, this, &TrayController::onTrayActivated);
     setState(RecorderController::State::Idle, 0);
 }
 
 TrayController::~TrayController() {
+    m_trayRetryTimer.stop();
     if (m_trayIcon) {
         m_trayIcon->hide();
     }
@@ -33,8 +44,25 @@ TrayController::~TrayController() {
 }
 
 void TrayController::show() {
-    if (QSystemTrayIcon::isSystemTrayAvailable() && m_trayIcon) {
+    m_trayRetryCount = 0;
+    tryShowTrayIcon();
+    if (m_trayIcon && !m_trayIcon->isVisible() && !m_trayRetryTimer.isActive()) {
+        m_trayRetryTimer.start();
+    }
+}
+
+void TrayController::tryShowTrayIcon() {
+    if (!m_trayIcon) {
+        m_trayRetryTimer.stop();
+        return;
+    }
+    if (QSystemTrayIcon::isSystemTrayAvailable()) {
         m_trayIcon->show();
+        m_trayRetryTimer.stop();
+        return;
+    }
+    if (++m_trayRetryCount >= kMaxTrayRetries) {
+        m_trayRetryTimer.stop();
     }
 }
 
@@ -69,17 +97,6 @@ QIcon TrayController::renderSvgIcon(const QString &resourcePath) {
         icon.addPixmap(QPixmap::fromImage(image));
     }
     return icon;
-}
-
-QString TrayController::formatDuration(qint64 seconds) {
-    const qint64 clamped = qMax<qint64>(0, seconds);
-    const qint64 hrs = clamped / 3600;
-    const qint64 mins = (clamped % 3600) / 60;
-    const qint64 secs = clamped % 60;
-    return QStringLiteral("%1:%2:%3")
-        .arg(hrs, 2, 10, QLatin1Char('0'))
-        .arg(mins, 2, 10, QLatin1Char('0'))
-        .arg(secs, 2, 10, QLatin1Char('0'));
 }
 
 void TrayController::buildMenu() {

@@ -1,6 +1,7 @@
 #include "CommandBuilder.h"
 
 #include <QDir>
+#include <QFileInfo>
 #include <QLocale>
 #include <QProcess>
 #include <QRegularExpression>
@@ -8,6 +9,38 @@
 #include <algorithm>
 
 namespace gsr {
+
+namespace {
+
+QString sanitizePipeToken(QString value) {
+    value.replace(QLatin1Char('|'), QLatin1Char('_'));
+    return value;
+}
+
+bool hasUnclosedQuotes(const QString &input) {
+    bool inSingle = false;
+    bool inDouble = false;
+    bool escaped = false;
+
+    for (const QChar ch : input) {
+        if (escaped) {
+            escaped = false;
+            continue;
+        }
+        if (ch == QLatin1Char('\\') && !inSingle) {
+            escaped = true;
+            continue;
+        }
+        if (ch == QLatin1Char('\'') && !inDouble) {
+            inSingle = !inSingle;
+        } else if (ch == QLatin1Char('"') && !inSingle) {
+            inDouble = !inDouble;
+        }
+    }
+    return inSingle || inDouble || escaped;
+}
+
+} // namespace
 
 QString CommandBuilder::containerToMuxer(const QString &container) {
     const QString c = container.trimmed().toLower();
@@ -36,6 +69,39 @@ bool CommandBuilder::isValidRegionGeometry(const QString &geometry) {
     return regionRegex.match(geometry.trimmed()).hasMatch();
 }
 
+bool CommandBuilder::validateExtraCliArgs(const QString &extraArgs,
+                                          QStringList *parsedArgsOut,
+                                          QString *errorOut) {
+    const QString trimmed = extraArgs.trimmed();
+    if (trimmed.isEmpty()) {
+        if (parsedArgsOut)
+            parsedArgsOut->clear();
+        return true;
+    }
+
+    if (hasUnclosedQuotes(trimmed)) {
+        if (errorOut) {
+            *errorOut = tr("Extra CLI arguments contain an unclosed quote or trailing escape.");
+        }
+        return false;
+    }
+
+    const QStringList tokens = QProcess::splitCommand(trimmed);
+    for (const QString &tok : tokens) {
+        if (tok == QLatin1String("-ipc") || tok == QLatin1String("-o") || tok == QLatin1String("-w")) {
+            if (errorOut) {
+                *errorOut = tr("Extra CLI arguments cannot override managed flag '%1'.").arg(tok);
+            }
+            return false;
+        }
+    }
+
+    if (parsedArgsOut) {
+        *parsedArgsOut = tokens;
+    }
+    return true;
+}
+
 QString CommandBuilder::formatAudioTrackArg(const AudioTrackConfig &track, bool supportsAppAudio) {
     QStringList sourceTokens;
     int appSourceCount = 0;
@@ -47,11 +113,12 @@ QString CommandBuilder::formatAudioTrackArg(const AudioTrackConfig &track, bool 
             if (val.isEmpty())
                 break;
             if (val == QLatin1String("default_output") ||
-                val == QLatin1String("default_input") ||
-                val.startsWith(QLatin1String("device:"))) {
+                val == QLatin1String("default_input")) {
                 sourceTokens.append(val);
+            } else if (val.startsWith(QLatin1String("device:"))) {
+                sourceTokens.append(QStringLiteral("device:") + sanitizePipeToken(val.mid(7)));
             } else {
-                sourceTokens.append(QStringLiteral("device:") + val);
+                sourceTokens.append(QStringLiteral("device:") + sanitizePipeToken(val));
             }
             break;
         }
@@ -59,10 +126,14 @@ QString CommandBuilder::formatAudioTrackArg(const AudioTrackConfig &track, bool 
         case AudioInputSource::Type::CustomApplication: {
             if (!supportsAppAudio || val.isEmpty())
                 break;
-            if (val.startsWith(QLatin1String("app:")) || val.startsWith(QLatin1String("app-inverse:"))) {
-                sourceTokens.append(val);
+            if (val.startsWith(QLatin1String("app-inverse:"))) {
+                sourceTokens.append(QStringLiteral("app-inverse:") + sanitizePipeToken(val.mid(12)));
+            } else if (val.startsWith(QLatin1String("app:"))) {
+                sourceTokens.append(QStringLiteral("app:") + sanitizePipeToken(val.mid(4)));
             } else {
-                sourceTokens.append((track.invertAppAudio ? QStringLiteral("app-inverse:") : QStringLiteral("app:")) + val);
+                sourceTokens.append(
+                    (track.invertAppAudio ? QStringLiteral("app-inverse:") : QStringLiteral("app:")) +
+                    sanitizePipeToken(val));
             }
             ++appSourceCount;
             break;
@@ -79,9 +150,8 @@ QString CommandBuilder::formatAudioTrackArg(const AudioTrackConfig &track, bool 
     }
 
     QStringList finalTokens;
-    QString title = track.title.trimmed();
+    const QString title = sanitizePipeToken(track.title.trimmed());
     if (!title.isEmpty()) {
-        title.replace(QLatin1Char('|'), QLatin1Char('_'));
         finalTokens.append(QStringLiteral("name:") + title);
     }
     finalTokens.append(sourceTokens);
@@ -95,7 +165,7 @@ BuildResult CommandBuilder::build(const AppConfig &config,
 
     const QString target = config.capture.target.trimmed();
     if (target.isEmpty()) {
-        result.error = QStringLiteral("Capture target cannot be empty.");
+        result.error = tr("Capture target cannot be empty.");
         return result;
     }
 
@@ -104,7 +174,7 @@ BuildResult CommandBuilder::build(const AppConfig &config,
     if (target == QLatin1String("region")) {
         const QString geom = config.capture.regionGeometry.trimmed();
         if (!isValidRegionGeometry(geom)) {
-            result.error = QStringLiteral("Region capture requires valid WxH+X+Y geometry.");
+            result.error = tr("Region capture requires valid WxH+X+Y geometry.");
             return result;
         }
         args << QStringLiteral("-w") << geom;
@@ -114,7 +184,7 @@ BuildResult CommandBuilder::build(const AppConfig &config,
 
     if (config.capture.scaleResolution || target == QLatin1String("focused")) {
         if (config.capture.scaleWidth <= 0 || config.capture.scaleHeight <= 0) {
-            result.error = QStringLiteral("Video resolution dimensions must be greater than zero.");
+            result.error = tr("Video resolution dimensions must be greater than zero.");
             return result;
         }
         args << QStringLiteral("-s")
@@ -130,7 +200,7 @@ BuildResult CommandBuilder::build(const AppConfig &config,
         const QString tokenPath = config.capture.portalSessionTokenPath.trimmed();
         if (!tokenPath.isEmpty()) {
             if (tokenPath.endsWith(QLatin1Char('/'))) {
-                result.error = QStringLiteral("Portal session token path must be a file path, not a directory.");
+                result.error = tr("Portal session token path must be a file path, not a directory.");
                 return result;
             }
             args << QStringLiteral("-portal-session-token-filepath") << tokenPath;
@@ -153,7 +223,7 @@ BuildResult CommandBuilder::build(const AppConfig &config,
 
     if (target == QLatin1String("portal") && rawVideoCodec.contains(QLatin1String("_hdr"))) {
         result.warnings.append(
-            QStringLiteral("Desktop portal capture does not support HDR; gpu-screen-recorder will downgrade to SDR."));
+            tr("Desktop portal capture does not support HDR; gpu-screen-recorder will downgrade to SDR."));
     }
 
     const QString rawContainer = options.mode == RecordingMode::Normal
@@ -164,7 +234,7 @@ BuildResult CommandBuilder::build(const AppConfig &config,
     if ((effectiveVideoCodec == QLatin1String("vp8") || effectiveVideoCodec == QLatin1String("vp9")) &&
         muxer != QLatin1String("webm") && muxer != QLatin1String("matroska")) {
         result.warnings.append(
-            QStringLiteral("Container '%1' is incompatible with %2; switching container to webm.")
+            tr("Container '%1' is incompatible with %2; switching container to webm.")
                 .arg(muxer, effectiveVideoCodec));
         muxer = QStringLiteral("webm");
     }
@@ -177,7 +247,7 @@ BuildResult CommandBuilder::build(const AppConfig &config,
     if (options.mode == RecordingMode::Normal) {
         const QString outDirRaw = config.recording.outputDir.trimmed();
         if (outDirRaw.isEmpty()) {
-            result.error = QStringLiteral("Recording output directory cannot be empty.");
+            result.error = tr("Recording output directory cannot be empty.");
             return result;
         }
         const QString cleanDir = QDir::cleanPath(outDirRaw);
@@ -198,7 +268,7 @@ BuildResult CommandBuilder::build(const AppConfig &config,
     } else {
         const QString outDirRaw = config.replay.outputDir.trimmed();
         if (outDirRaw.isEmpty()) {
-            result.error = QStringLiteral("Replay output directory cannot be empty.");
+            result.error = tr("Replay output directory cannot be empty.");
             return result;
         }
         const QString cleanDir = QDir::cleanPath(outDirRaw);
@@ -273,7 +343,7 @@ BuildResult CommandBuilder::build(const AppConfig &config,
         !caps.supportsYuv444(rawVideoCodec) &&
         !caps.supportsYuv444(effectiveVideoCodec)) {
         result.warnings.append(
-            QStringLiteral("Video codec '%1' does not report YUV444 support; gpu-screen-recorder may fall back to yuv420.")
+            tr("Video codec '%1' does not report YUV444 support; gpu-screen-recorder may fall back to yuv420.")
                 .arg(rawVideoCodec));
     }
 
@@ -295,7 +365,7 @@ BuildResult CommandBuilder::build(const AppConfig &config,
         : config.audio.codec.trimmed();
     if (audioCodec == QLatin1String("flac")) {
         result.warnings.append(
-            QStringLiteral("gpu-screen-recorder v6.2.1 temporarily overrides -ac flac to opus."));
+            tr("gpu-screen-recorder v6.2.1 temporarily overrides -ac flac to opus."));
     }
     args << QStringLiteral("-ac") << audioCodec;
 
@@ -315,6 +385,15 @@ BuildResult CommandBuilder::build(const AppConfig &config,
 
     const QString scriptPath = config.advanced.postRecordScript.trimmed();
     if (!scriptPath.isEmpty()) {
+        const QFileInfo scriptInfo(scriptPath);
+        if (!scriptInfo.exists() || !scriptInfo.isFile()) {
+            result.error = tr("Post-recording script does not exist: %1").arg(scriptPath);
+            return result;
+        }
+        if (!scriptInfo.isExecutable()) {
+            result.error = tr("Post-recording script is not executable (+x): %1").arg(scriptPath);
+            return result;
+        }
         args << QStringLiteral("-sc") << scriptPath;
     }
 
@@ -337,7 +416,7 @@ BuildResult CommandBuilder::build(const AppConfig &config,
 
     if (!options.ipcSocketPath.isEmpty()) {
         if (options.ipcSocketPath.toUtf8().size() >= 107) {
-            result.error = QStringLiteral("IPC socket path exceeds 106 bytes (%1).")
+            result.error = tr("IPC socket path exceeds 106 bytes (%1).")
                                .arg(options.ipcSocketPath.toUtf8().size());
             return result;
         }
@@ -346,10 +425,13 @@ BuildResult CommandBuilder::build(const AppConfig &config,
 
     args << QStringLiteral("-v") << QStringLiteral("no");
 
-    const QString extra = config.advanced.extraCliArgs.trimmed();
-    if (!extra.isEmpty()) {
-        args.append(QProcess::splitCommand(extra));
+    QStringList parsedExtra;
+    QString extraErr;
+    if (!validateExtraCliArgs(config.advanced.extraCliArgs, &parsedExtra, &extraErr)) {
+        result.error = extraErr;
+        return result;
     }
+    args.append(parsedExtra);
 
     result.ok = true;
     result.arguments = args;

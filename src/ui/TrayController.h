@@ -5,6 +5,7 @@
 #include <QIcon>
 #include <QObject>
 #include <QSystemTrayIcon>
+#include <QTimer>
 
 class QAction;
 class QMenu;
@@ -38,14 +39,16 @@ signals:
 
 private slots:
     void onTrayActivated(QSystemTrayIcon::ActivationReason reason);
+    void tryShowTrayIcon();
 
 private:
     [[nodiscard]] static QIcon renderSvgIcon(const QString &resourcePath);
-    [[nodiscard]] static QString formatDuration(qint64 seconds);
     void buildMenu();
 
     QSystemTrayIcon *m_trayIcon = nullptr;
     QMenu *m_menu = nullptr;
+    QTimer m_trayRetryTimer;
+    int m_trayRetryCount = 0;
 
     QAction *m_showHideAction = nullptr;
     QAction *m_recordAction = nullptr;

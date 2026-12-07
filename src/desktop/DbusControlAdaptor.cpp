@@ -1,6 +1,8 @@
 #include "DbusControlAdaptor.h"
 
+#include <QDBusConnectionInterface>
 #include <QDBusError>
+#include <QDBusMessage>
 
 namespace gsr {
 
@@ -13,19 +15,19 @@ bool DbusControlAdaptor::registerService(QObject *owner,
                                          QString *errorOut) {
     if (!owner) {
         if (errorOut)
-            *errorOut = QStringLiteral("Owner QObject cannot be null.");
+            *errorOut = tr("Owner QObject cannot be null.");
         return false;
     }
     if (!bus.isConnected()) {
         if (errorOut)
-            *errorOut = QStringLiteral("Session D-Bus is not connected.");
+            *errorOut = tr("Session D-Bus is not connected.");
         return false;
     }
 
     QDBusConnection conn = bus;
     if (!conn.registerObject(QLatin1String(kObjectPath), owner)) {
         if (errorOut) {
-            *errorOut = QStringLiteral("Failed to register D-Bus object '%1': %2")
+            *errorOut = tr("Failed to register D-Bus object '%1': %2")
                             .arg(QLatin1String(kObjectPath), conn.lastError().message());
         }
         return false;
@@ -33,13 +35,35 @@ bool DbusControlAdaptor::registerService(QObject *owner,
 
     if (!conn.registerService(QLatin1String(kServiceName))) {
         if (errorOut) {
-            *errorOut = QStringLiteral("Failed to register D-Bus service '%1': %2")
+            *errorOut = tr("Failed to register D-Bus service '%1': %2")
                             .arg(QLatin1String(kServiceName), conn.lastError().message());
         }
         return false;
     }
 
     return true;
+}
+
+bool DbusControlAdaptor::activateExistingInstance(const QDBusConnection &bus) {
+    if (!bus.isConnected())
+        return false;
+
+    QDBusConnectionInterface *iface = bus.interface();
+    if (!iface || !iface->isServiceRegistered(QLatin1String(kServiceName))) {
+        return false;
+    }
+
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        QLatin1String(kServiceName),
+        QLatin1String(kObjectPath),
+        QLatin1String(kInterfaceName),
+        QStringLiteral("ShowWindow"));
+    const QDBusMessage reply = bus.call(msg, QDBus::Block, 2000);
+    return reply.type() != QDBusMessage::ErrorMessage;
+}
+
+void DbusControlAdaptor::ShowWindow() {
+    emit showWindowRequested();
 }
 
 void DbusControlAdaptor::ToggleRecording() {

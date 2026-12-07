@@ -74,24 +74,28 @@ void TestPortalShortcuts::dbusControlAdaptorExportsAndSignals() {
     QVERIFY(classInfoIdx >= 0);
     QCOMPARE(QByteArray(mo->classInfo(classInfoIdx).value()), QByteArray("org.findowry.gsrqt"));
 
+    QVERIFY(mo->indexOfMethod("ShowWindow()") >= 0);
     QVERIFY(mo->indexOfMethod("ToggleRecording()") >= 0);
     QVERIFY(mo->indexOfMethod("SaveReplay()") >= 0);
     QVERIFY(mo->indexOfMethod("SavePartialReplay(int)") >= 0);
     QVERIFY(mo->indexOfMethod("TogglePause()") >= 0);
     QVERIFY(mo->indexOfMethod("ToggleParallelRecording()") >= 0);
 
+    QSignalSpy showWinSpy(adaptor, &gsr::DbusControlAdaptor::showWindowRequested);
     QSignalSpy toggleRecSpy(adaptor, &gsr::DbusControlAdaptor::toggleRecordingRequested);
     QSignalSpy saveReplaySpy(adaptor, &gsr::DbusControlAdaptor::saveReplayRequested);
     QSignalSpy savePartialSpy(adaptor, &gsr::DbusControlAdaptor::savePartialReplayRequested);
     QSignalSpy togglePauseSpy(adaptor, &gsr::DbusControlAdaptor::togglePauseRequested);
     QSignalSpy toggleParallelSpy(adaptor, &gsr::DbusControlAdaptor::toggleParallelRecordingRequested);
 
+    QVERIFY(QMetaObject::invokeMethod(adaptor, "ShowWindow", Qt::DirectConnection));
     QVERIFY(QMetaObject::invokeMethod(adaptor, "ToggleRecording", Qt::DirectConnection));
     QVERIFY(QMetaObject::invokeMethod(adaptor, "SaveReplay", Qt::DirectConnection));
     QVERIFY(QMetaObject::invokeMethod(adaptor, "SavePartialReplay", Qt::DirectConnection, Q_ARG(int, 30)));
     QVERIFY(QMetaObject::invokeMethod(adaptor, "TogglePause", Qt::DirectConnection));
     QVERIFY(QMetaObject::invokeMethod(adaptor, "ToggleParallelRecording", Qt::DirectConnection));
 
+    QCOMPARE(showWinSpy.count(), 1);
     QCOMPARE(toggleRecSpy.count(), 1);
     QCOMPARE(saveReplaySpy.count(), 1);
     QCOMPARE(savePartialSpy.count(), 1);

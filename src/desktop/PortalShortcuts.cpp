@@ -1,5 +1,6 @@
 #include "PortalShortcuts.h"
 
+#include <QCoreApplication>
 #include <QDBusError>
 #include <QDBusMessage>
 #include <QDBusMetaType>
@@ -61,6 +62,21 @@ PortalShortcuts::PortalShortcuts(QObject *parent, const QDBusConnection &bus)
     , m_bus(bus)
     , m_randomSuffix(randomAlnum(12)) {
     registerMetaTypes();
+
+    m_initTimeoutTimer.setSingleShot(true);
+    connect(&m_initTimeoutTimer, &QTimer::timeout, this, [this]() {
+        if (!m_initializing)
+            return;
+        m_initializing = false;
+        disconnectRequestResponse(m_createSessionRequestPath, SLOT(onCreateSessionResponse(uint,QVariantMap)));
+        m_createSessionRequestPath.clear();
+        m_hasPendingBind = false;
+        m_pendingBindSpecs.clear();
+        m_pendingBindParentWindow.clear();
+        const QString err = tr("XDG GlobalShortcuts CreateSession timed out.");
+        emit sessionReady(false, err);
+        emit portalError(err);
+    });
 }
 
 PortalShortcuts::~PortalShortcuts() {
@@ -149,8 +165,18 @@ QString PortalShortcuts::sessionHandle() const {
     return m_sessionHandle;
 }
 
+void PortalShortcuts::setInitTimeoutMsForTesting(int timeoutMs) {
+    m_initTimeoutMs = qMax(50, timeoutMs);
+}
+
 QString PortalShortcuts::generateHandleToken() {
     return QStringLiteral("org_findowry_gsrqt_handle_%1_%2").arg(m_randomSuffix).arg(m_handleCounter++);
+}
+
+QString PortalShortcuts::generateSessionToken() const {
+    return QStringLiteral("org_findowry_gsrqt_%1_%2")
+        .arg(QCoreApplication::applicationPid())
+        .arg(m_randomSuffix);
 }
 
 bool PortalShortcuts::connectRequestResponse(const QString &requestPath, const char *slotName) {
@@ -208,22 +234,25 @@ void PortalShortcuts::initialize() {
         return;
     }
     if (!m_bus.isConnected()) {
-        const QString err = QStringLiteral("Session D-Bus is not connected.");
+        const QString err = tr("Session D-Bus is not connected.");
         emit sessionReady(false, err);
         emit portalError(err);
         return;
     }
 
     m_initializing = true;
+    m_initTimeoutTimer.start(m_initTimeoutMs);
 
     const QString handleToken = generateHandleToken();
     const QString predictedPath = predictRequestObjectPath(m_bus.baseService(), handleToken);
     m_createSessionRequestPath = predictedPath;
-    connectRequestResponse(predictedPath, SLOT(onCreateSessionResponse(uint,QVariantMap)));
+    if (!connectRequestResponse(predictedPath, SLOT(onCreateSessionResponse(uint,QVariantMap)))) {
+        emit portalError(tr("Failed to subscribe to XDG Portal CreateSession response signal."));
+    }
 
     QVariantMap options;
     options.insert(QStringLiteral("handle_token"), handleToken);
-    options.insert(QStringLiteral("session_handle_token"), QStringLiteral("org_findowry_gsrqt_shortcuts"));
+    options.insert(QStringLiteral("session_handle_token"), generateSessionToken());
 
     QDBusMessage msg = QDBusMessage::createMethodCall(
         QLatin1String(kPortalService),
@@ -237,10 +266,14 @@ void PortalShortcuts::initialize() {
         w->deleteLater();
         const QDBusPendingReply<QDBusObjectPath> reply = *w;
         if (reply.isError()) {
+            m_initTimeoutTimer.stop();
             m_initializing = false;
             disconnectRequestResponse(m_createSessionRequestPath, SLOT(onCreateSessionResponse(uint,QVariantMap)));
             m_createSessionRequestPath.clear();
-            const QString err = QStringLiteral("GlobalShortcuts CreateSession failed: %1").arg(reply.error().message());
+            m_hasPendingBind = false;
+            m_pendingBindSpecs.clear();
+            m_pendingBindParentWindow.clear();
+            const QString err = tr("GlobalShortcuts CreateSession failed: %1").arg(reply.error().message());
             emit sessionReady(false, err);
             emit portalError(err);
             return;
@@ -250,18 +283,24 @@ void PortalShortcuts::initialize() {
         if (!actualPath.isEmpty() && actualPath != predictedPath) {
             disconnectRequestResponse(predictedPath, SLOT(onCreateSessionResponse(uint,QVariantMap)));
             m_createSessionRequestPath = actualPath;
-            connectRequestResponse(actualPath, SLOT(onCreateSessionResponse(uint,QVariantMap)));
+            if (!connectRequestResponse(actualPath, SLOT(onCreateSessionResponse(uint,QVariantMap)))) {
+                emit portalError(tr("Failed to subscribe to XDG Portal CreateSession response signal."));
+            }
         }
     });
 }
 
 void PortalShortcuts::onCreateSessionResponse(uint response, const QVariantMap &results) {
+    m_initTimeoutTimer.stop();
     m_initializing = false;
     disconnectRequestResponse(m_createSessionRequestPath, SLOT(onCreateSessionResponse(uint,QVariantMap)));
     m_createSessionRequestPath.clear();
 
     if (response != 0) {
-        const QString err = QStringLiteral("GlobalShortcuts CreateSession declined (code %1).").arg(response);
+        m_hasPendingBind = false;
+        m_pendingBindSpecs.clear();
+        m_pendingBindParentWindow.clear();
+        const QString err = tr("GlobalShortcuts CreateSession declined (code %1).").arg(response);
         emit sessionReady(false, err);
         emit portalError(err);
         return;
@@ -277,7 +316,10 @@ void PortalShortcuts::onCreateSessionResponse(uint response, const QVariantMap &
     }
 
     if (handle.isEmpty()) {
-        const QString err = QStringLiteral("GlobalShortcuts CreateSession returned empty session_handle.");
+        m_hasPendingBind = false;
+        m_pendingBindSpecs.clear();
+        m_pendingBindParentWindow.clear();
+        const QString err = tr("GlobalShortcuts CreateSession returned empty session_handle.");
         emit sessionReady(false, err);
         emit portalError(err);
         return;
@@ -285,7 +327,9 @@ void PortalShortcuts::onCreateSessionResponse(uint response, const QVariantMap &
 
     m_sessionHandle = handle;
     m_sessionActive = true;
-    subscribePortalSignals();
+    if (!subscribePortalSignals()) {
+        emit portalError(tr("Failed to subscribe to XDG GlobalShortcuts D-Bus signals."));
+    }
 
     emit sessionReady(true, QString());
     listShortcuts();
@@ -327,7 +371,7 @@ void PortalShortcuts::listShortcuts() {
         if (reply.isError()) {
             disconnectRequestResponse(m_listShortcutsRequestPath, SLOT(onListShortcutsResponse(uint,QVariantMap)));
             m_listShortcutsRequestPath.clear();
-            emit portalError(QStringLiteral("ListShortcuts failed: %1").arg(reply.error().message()));
+            emit portalError(tr("ListShortcuts failed: %1").arg(reply.error().message()));
             return;
         }
 
@@ -385,7 +429,7 @@ void PortalShortcuts::bindShortcuts(const QVector<PortalBindSpec> &specs, const 
         if (reply.isError()) {
             disconnectRequestResponse(m_bindShortcutsRequestPath, SLOT(onBindShortcutsResponse(uint,QVariantMap)));
             m_bindShortcutsRequestPath.clear();
-            emit portalError(QStringLiteral("BindShortcuts failed: %1").arg(reply.error().message()));
+            emit portalError(tr("BindShortcuts failed: %1").arg(reply.error().message()));
             return;
         }
 
@@ -433,6 +477,7 @@ void PortalShortcuts::onPortalShortcutsChanged(const QDBusObjectPath &sessionHan
 }
 
 void PortalShortcuts::deinit() {
+    m_initTimeoutTimer.stop();
     disconnectRequestResponse(m_createSessionRequestPath, SLOT(onCreateSessionResponse(uint,QVariantMap)));
     disconnectRequestResponse(m_listShortcutsRequestPath, SLOT(onListShortcutsResponse(uint,QVariantMap)));
     disconnectRequestResponse(m_bindShortcutsRequestPath, SLOT(onBindShortcutsResponse(uint,QVariantMap)));

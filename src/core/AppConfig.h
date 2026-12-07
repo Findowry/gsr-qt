@@ -104,6 +104,9 @@ struct UiConfig {
     bool notifyOnSaved = true;
     bool showLogPanel = true;
     double logSplitterRatio = 0.78;
+    double cliLogSplitterRatio = 0.28;
+    int windowWidth = 800;
+    int windowHeight = 760;
     QString language = QStringLiteral("system");
 
     bool operator==(const UiConfig &other) const = default;

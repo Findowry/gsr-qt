@@ -1,7 +1,11 @@
 #include "MainWindow.h"
 
+#include "AdvancedTab.h"
 #include "AudioTracksTab.h"
+#include "NormalRecordTab.h"
+#include "ReplayBufferTab.h"
 #include "TrayController.h"
+#include "core/FormatUtils.h"
 #include "core/GsrInfoParser.h"
 #include "desktop/DbusControlAdaptor.h"
 
@@ -14,21 +18,19 @@
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDir>
-#include <QDoubleSpinBox>
 #include <QFile>
 #include <QFileDialog>
 #include <QFontDatabase>
-#include <QFormLayout>
 #include <QFrame>
-#include <QGridLayout>
 #include <QGroupBox>
+#include <QGuiApplication>
 #include <QHBoxLayout>
+#include <QIcon>
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
-#include <QListWidget>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -36,22 +38,23 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSignalBlocker>
-#include <QSizePolicy>
 #include <QSpinBox>
 #include <QSplitter>
 #include <QStatusBar>
 #include <QTabWidget>
-#include <QTimer>
+#include <QTextOption>
 #include <QUrl>
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <optional>
 
 namespace gsr {
 
 namespace {
 
 constexpr const char *kGitHubRepoUrl = "https://github.com/Findowry/gsr-qt";
+constexpr int kGracefulQuitTimeoutMs = 12000;
 
 } // namespace
 
@@ -66,10 +69,19 @@ MainWindow::MainWindow(QWidget *parent)
     setWindowIcon(QIcon::fromTheme(
         QStringLiteral("gsr-qt"),
         QIcon(QStringLiteral(":/icons/gsr-qt.svg"))));
-    resize(800, 760);
 
     m_config = AppConfig::load();
     m_logSplitterRatio = m_config.ui.logSplitterRatio;
+    m_cliLogSplitterRatio = m_config.ui.cliLogSplitterRatio;
+    resize(m_config.ui.windowWidth, m_config.ui.windowHeight);
+
+    m_quitTimeoutTimer.setSingleShot(true);
+    connect(&m_quitTimeoutTimer, &QTimer::timeout, this, [this]() {
+        if (m_quitPending) {
+            m_quitPending = false;
+            qApp->quit();
+        }
+    });
 
     m_dbusRegistered = DbusControlAdaptor::registerService(
         this, QDBusConnection::sessionBus(), &m_dbusErrorMessage);
@@ -98,11 +110,15 @@ MainWindow::MainWindow(QWidget *parent)
     topLayout->addWidget(buildCaptureBar());
 
     m_tabs = new QTabWidget(topPane);
-    m_tabs->addTab(buildNormalRecordTab(), tr("1. Normal Recording"));
-    m_tabs->addTab(buildReplayTab(), tr("2. Replay Buffer"));
+    m_normalTab = new NormalRecordTab(m_tabs);
+    m_replayTab = new ReplayBufferTab(m_tabs);
     m_audioTab = new AudioTracksTab(m_tabs);
+    m_advancedTab = new AdvancedTab(m_tabs);
+
+    m_tabs->addTab(m_normalTab, tr("1. Normal Recording"));
+    m_tabs->addTab(m_replayTab, tr("2. Replay Buffer"));
     m_tabs->addTab(m_audioTab, tr("3. Audio Tracks"));
-    m_tabs->addTab(buildAdvancedTab(), tr("4. Advanced"));
+    m_tabs->addTab(m_advancedTab, tr("4. Advanced"));
     topLayout->addWidget(m_tabs, 1);
 
     topScroll->setWidget(topPane);
@@ -119,16 +135,16 @@ MainWindow::MainWindow(QWidget *parent)
 
     applyConfigToUi(m_config);
     updateCaptureOptionVisibility();
-    updateBitrateModeVisibility();
-    updateYuv444Hint();
+    m_advancedTab->updateBitrateModeVisibility();
+    m_advancedTab->updateYuv444Hint();
     updateUiLockForState(RecorderController::State::Idle);
     updateLiveCliPreview();
 
     if (m_dbusRegistered) {
-        m_dbusStatusLabel->setText(
+        m_advancedTab->setDbusStatusText(
             tr("Active: org.findowry.gsrqt (/org/findowry/gsrqt)"));
     } else {
-        m_dbusStatusLabel->setText(
+        m_advancedTab->setDbusStatusText(
             tr("Registration failed: %1").arg(m_dbusErrorMessage));
     }
 
@@ -147,6 +163,21 @@ MainWindow::MainWindow(QWidget *parent)
         }
     });
 
+    connect(m_bottomInnerSplitter, &QSplitter::splitterMoved, this, [this](int, int) {
+        if (!m_bottomLogPane || !m_bottomLogPane->isVisible() || !m_bottomInnerSplitter)
+            return;
+        const QList<int> sizes = m_bottomInnerSplitter->sizes();
+        if (sizes.size() == 2) {
+            const int total = sizes[0] + sizes[1];
+            if (total > 0) {
+                m_cliLogSplitterRatio = std::clamp(
+                    static_cast<double>(sizes[0]) / static_cast<double>(total),
+                    0.10,
+                    0.90);
+            }
+        }
+    });
+
     connect(m_infoParser, &GsrInfoParser::infoReady, this, &MainWindow::onInfoReady);
     connect(m_infoParser, &GsrInfoParser::infoFailed, this, &MainWindow::onInfoFailed);
     connect(m_infoParser, &GsrInfoParser::audioDevicesReady, this, &MainWindow::onAudioDevicesReady);
@@ -154,11 +185,24 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_infoParser, &GsrInfoParser::applicationAudioReady, this, &MainWindow::onApplicationAudioReady);
     connect(m_infoParser, &GsrInfoParser::applicationAudioFailed, this, &MainWindow::onLogMessage);
 
+    connect(m_normalTab, &NormalRecordTab::configChanged, this, &MainWindow::updateLiveCliPreview);
+    connect(m_normalTab, &NormalRecordTab::startStopRequested, this, &MainWindow::onStartStopRecording);
+    connect(m_normalTab, &NormalRecordTab::pauseResumeRequested, this, &MainWindow::onPauseResumeRecording);
+
+    connect(m_replayTab, &ReplayBufferTab::configChanged, this, &MainWindow::updateLiveCliPreview);
+    connect(m_replayTab, &ReplayBufferTab::startStopRequested, this, &MainWindow::onStartStopReplay);
+    connect(m_replayTab, &ReplayBufferTab::saveReplayRequested, this, &MainWindow::onSaveReplay);
+    connect(m_replayTab, &ReplayBufferTab::toggleParallelRecordingRequested,
+            this, &MainWindow::onToggleParallelRecording);
+
     connect(m_audioTab, &AudioTracksTab::refreshAudioRequested, this, [this]() {
         m_infoParser->queryAudioDevices();
         m_infoParser->queryApplicationAudio();
     });
     connect(m_audioTab, &AudioTracksTab::configChanged, this, &MainWindow::updateLiveCliPreview);
+
+    connect(m_advancedTab, &AdvancedTab::configChanged, this, &MainWindow::updateLiveCliPreview);
+    connect(m_advancedTab, &AdvancedTab::bindShortcutsRequested, this, &MainWindow::onBindShortcutsRequested);
 
     connect(m_recorder, &RecorderController::stateChanged, this, &MainWindow::onRecorderStateChanged);
     connect(m_recorder, &RecorderController::elapsedSecondsChanged, this, &MainWindow::onElapsedSecondsChanged);
@@ -174,16 +218,18 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_tray, &TrayController::startStopRecordingRequested, this, &MainWindow::onStartStopRecording);
     connect(m_tray, &TrayController::pauseResumeRequested, this, &MainWindow::onPauseResumeRecording);
     connect(m_tray, &TrayController::startStopReplayRequested, this, &MainWindow::onStartStopReplay);
-    connect(m_tray, &TrayController::saveReplayRequested, this, &MainWindow::onSaveFullReplay);
+    connect(m_tray, &TrayController::saveReplayRequested, this, [this]() { onSaveReplay(0); });
     connect(m_tray, &TrayController::checkIpcStatusRequested, m_recorder, &RecorderController::checkStatus);
     connect(m_tray, &TrayController::quitRequested, this, &MainWindow::onQuitRequested);
 
+    connect(m_dbusAdaptor, &DbusControlAdaptor::showWindowRequested,
+            this, &MainWindow::onShowWindowRequested);
     connect(m_dbusAdaptor, &DbusControlAdaptor::toggleRecordingRequested,
             this, &MainWindow::onSmartToggleRecordingOrReplay);
     connect(m_dbusAdaptor, &DbusControlAdaptor::saveReplayRequested,
-            this, &MainWindow::onSaveFullReplay);
+            this, [this]() { onSaveReplay(0); });
     connect(m_dbusAdaptor, &DbusControlAdaptor::savePartialReplayRequested,
-            this, [this](int seconds) { m_recorder->saveReplay(seconds, std::nullopt); });
+            this, &MainWindow::onSaveReplay);
     connect(m_dbusAdaptor, &DbusControlAdaptor::togglePauseRequested,
             this, &MainWindow::onPauseResumeRecording);
     connect(m_dbusAdaptor, &DbusControlAdaptor::toggleParallelRecordingRequested,
@@ -330,473 +376,6 @@ QWidget *MainWindow::buildCaptureBar() {
     return m_captureGroup;
 }
 
-QWidget *MainWindow::buildNormalRecordTab() {
-    auto *scroll = new QScrollArea(m_tabs);
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
-
-    auto *tab = new QWidget(scroll);
-    auto *root = new QVBoxLayout(tab);
-    root->setSpacing(12);
-
-    m_normalSettingsGroup = new QWidget(tab);
-    auto *form = new QFormLayout(m_normalSettingsGroup);
-
-    auto *dirRow = new QHBoxLayout;
-    m_recordDirEdit = new QLineEdit(m_normalSettingsGroup);
-    auto *browseBtn = new QPushButton(tr("Browse..."), m_normalSettingsGroup);
-    dirRow->addWidget(m_recordDirEdit, 1);
-    dirRow->addWidget(browseBtn);
-    form->addRow(tr("Output Directory:"), dirRow);
-
-    m_recordContainerCombo = new QComboBox(m_normalSettingsGroup);
-    form->addRow(tr("Container (-c):"), m_recordContainerCombo);
-
-    m_recordDateFoldersCheck = new QCheckBox(
-        tr("Save recordings in date subfolders (YYYY-MM-DD)"),
-        m_normalSettingsGroup);
-    form->addRow(QString(), m_recordDateFoldersCheck);
-
-    root->addWidget(m_normalSettingsGroup);
-
-    auto *btnRow = new QHBoxLayout;
-    m_recordStartStopBtn = new QPushButton(tr("Start Recording"), tab);
-    m_recordStartStopBtn->setMinimumHeight(40);
-    m_recordPauseBtn = new QPushButton(tr("Pause"), tab);
-    m_recordPauseBtn->setMinimumHeight(40);
-    m_recordPauseBtn->setEnabled(false);
-    btnRow->addWidget(m_recordStartStopBtn, 2);
-    btnRow->addWidget(m_recordPauseBtn, 1);
-    root->addLayout(btnRow);
-
-    m_recordTimerLabel = new QLabel(QStringLiteral("00:00:00"), tab);
-    QFont timerFont = QFontDatabase::systemFont(QFontDatabase::FixedFont);
-    timerFont.setPointSize(22);
-    timerFont.setBold(true);
-    m_recordTimerLabel->setFont(timerFont);
-    m_recordTimerLabel->setAlignment(Qt::AlignCenter);
-    root->addWidget(m_recordTimerLabel);
-    root->addStretch();
-
-    scroll->setWidget(tab);
-
-    connect(browseBtn, &QPushButton::clicked, this, [this]() {
-        const QString dir = QFileDialog::getExistingDirectory(
-            this, tr("Select Video Output Directory"), m_recordDirEdit->text());
-        if (!dir.isEmpty()) {
-            m_recordDirEdit->setText(dir);
-        }
-    });
-    connect(m_recordDirEdit, &QLineEdit::textChanged, this, &MainWindow::updateLiveCliPreview);
-    connect(m_recordContainerCombo, &QComboBox::currentIndexChanged, this, &MainWindow::updateLiveCliPreview);
-    connect(m_recordDateFoldersCheck, &QCheckBox::toggled, this, &MainWindow::updateLiveCliPreview);
-    connect(m_recordStartStopBtn, &QPushButton::clicked, this, &MainWindow::onStartStopRecording);
-    connect(m_recordPauseBtn, &QPushButton::clicked, this, &MainWindow::onPauseResumeRecording);
-
-    return scroll;
-}
-
-QWidget *MainWindow::buildReplayTab() {
-    auto *scroll = new QScrollArea(m_tabs);
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
-
-    auto *tab = new QWidget(scroll);
-    auto *root = new QVBoxLayout(tab);
-    root->setSpacing(10);
-
-    m_replaySettingsGroup = new QWidget(tab);
-    auto *form = new QFormLayout(m_replaySettingsGroup);
-
-    auto *dirRow = new QHBoxLayout;
-    m_replayDirEdit = new QLineEdit(m_replaySettingsGroup);
-    auto *browseBtn = new QPushButton(tr("Browse..."), m_replaySettingsGroup);
-    dirRow->addWidget(m_replayDirEdit, 1);
-    dirRow->addWidget(browseBtn);
-    form->addRow(tr("Replay Directory (-o):"), dirRow);
-
-    m_replayContainerCombo = new QComboBox(m_replaySettingsGroup);
-    form->addRow(tr("Container (-c):"), m_replayContainerCombo);
-
-    m_replaySecondsSpin = new QSpinBox(m_replaySettingsGroup);
-    m_replaySecondsSpin->setRange(2, 86400);
-    m_replaySecondsSpin->setValue(60);
-    m_replaySecondsSpin->setSuffix(tr(" sec"));
-    form->addRow(tr("Buffer Duration (-r):"), m_replaySecondsSpin);
-
-    m_replayStorageCombo = new QComboBox(m_replaySettingsGroup);
-    m_replayStorageCombo->addItem(tr("RAM (Low disk wear)"), QStringLiteral("ram"));
-    m_replayStorageCombo->addItem(tr("Disk (For long buffers)"), QStringLiteral("disk"));
-    form->addRow(tr("Storage (-replay-storage):"), m_replayStorageCombo);
-
-    m_replayRestartOnSaveCheck = new QCheckBox(
-        tr("Reset replay buffer after saving (-restart-replay-on-save)"),
-        m_replaySettingsGroup);
-    form->addRow(QString(), m_replayRestartOnSaveCheck);
-
-    m_replayDateFoldersCheck = new QCheckBox(
-        tr("Save replays in date subfolders (-df)"),
-        m_replaySettingsGroup);
-    form->addRow(QString(), m_replayDateFoldersCheck);
-
-    auto *roRow = new QHBoxLayout;
-    m_replayParallelDirEdit = new QLineEdit(m_replaySettingsGroup);
-    m_replayParallelDirEdit->setPlaceholderText(tr("Optional parallel recording directory (-ro)"));
-    auto *roBrowseBtn = new QPushButton(tr("Browse..."), m_replaySettingsGroup);
-    auto *roClearBtn = new QPushButton(tr("Clear"), m_replaySettingsGroup);
-    roRow->addWidget(m_replayParallelDirEdit, 1);
-    roRow->addWidget(roBrowseBtn);
-    roRow->addWidget(roClearBtn);
-    form->addRow(tr("Parallel Recording (-ro):"), roRow);
-
-    root->addWidget(m_replaySettingsGroup);
-
-    auto *actionRow = new QHBoxLayout;
-    m_replayStartStopBtn = new QPushButton(tr("Start Replay"), tab);
-    m_replayStartStopBtn->setMinimumHeight(38);
-    m_replaySaveFullBtn = new QPushButton(tr("Save Full Replay"), tab);
-    m_replaySaveFullBtn->setMinimumHeight(38);
-    m_replaySaveFullBtn->setEnabled(false);
-    m_replayParallelToggleBtn = new QPushButton(tr("Start Parallel Recording (-ro)"), tab);
-    m_replayParallelToggleBtn->setMinimumHeight(38);
-    m_replayParallelToggleBtn->setEnabled(false);
-    actionRow->addWidget(m_replayStartStopBtn, 2);
-    actionRow->addWidget(m_replaySaveFullBtn, 1);
-    actionRow->addWidget(m_replayParallelToggleBtn, 1);
-    root->addLayout(actionRow);
-
-    auto *quickGroup = new QGroupBox(tr("Quick Partial Replay Save (-ipc / SIGRTMIN+1..6)"), tab);
-    auto *quickLayout = new QVBoxLayout(quickGroup);
-
-    auto *presetGrid = new QGridLayout;
-    presetGrid->setSpacing(6);
-    m_replayQuickSaveButtons.clear();
-    struct QuickReplayPreset {
-        QString label;
-        int seconds;
-    };
-    const QuickReplayPreset quickPresets[] = {
-        {tr("Full Buffer"), 0},
-        {tr("Last 10s"), 10},
-        {tr("Last 30s"), 30},
-        {tr("Last 1m"), 60},
-        {tr("Last 5m"), 300},
-        {tr("Last 10m"), 600},
-        {tr("Last 30m"), 1800}
-    };
-    int col = 0;
-    int row = 0;
-    for (const QuickReplayPreset &preset : quickPresets) {
-        auto *btn = new QPushButton(preset.label, quickGroup);
-        btn->setEnabled(false);
-        const int secs = preset.seconds;
-        connect(btn, &QPushButton::clicked, this, [this, secs]() {
-            m_recorder->saveReplay(secs, std::nullopt);
-        });
-        presetGrid->addWidget(btn, row, col);
-        m_replayQuickSaveButtons.append(btn);
-        if (++col == 4) {
-            col = 0;
-            ++row;
-        }
-    }
-    quickLayout->addLayout(presetGrid);
-
-    auto *partialRow = new QHBoxLayout;
-    partialRow->addWidget(new QLabel(tr("Custom Duration:"), quickGroup));
-    m_replayPartialSecondsSpin = new QSpinBox(quickGroup);
-    m_replayPartialSecondsSpin->setRange(1, 86400);
-    m_replayPartialSecondsSpin->setValue(30);
-    m_replayPartialSecondsSpin->setSuffix(tr(" sec"));
-    m_replaySavePartialBtn = new QPushButton(tr("Save Last N Seconds"), quickGroup);
-    m_replaySavePartialBtn->setEnabled(false);
-    partialRow->addWidget(m_replayPartialSecondsSpin);
-    partialRow->addWidget(m_replaySavePartialBtn, 1);
-    quickLayout->addLayout(partialRow);
-
-    root->addWidget(quickGroup);
-
-    m_replayTimerLabel = new QLabel(QStringLiteral("00:00:00"), tab);
-    QFont timerFont = QFontDatabase::systemFont(QFontDatabase::FixedFont);
-    timerFont.setPointSize(20);
-    timerFont.setBold(true);
-    m_replayTimerLabel->setFont(timerFont);
-    m_replayTimerLabel->setAlignment(Qt::AlignCenter);
-    root->addWidget(m_replayTimerLabel);
-    root->addStretch();
-
-    scroll->setWidget(tab);
-
-    connect(browseBtn, &QPushButton::clicked, this, [this]() {
-        const QString dir = QFileDialog::getExistingDirectory(
-            this, tr("Select Replay Directory"), m_replayDirEdit->text());
-        if (!dir.isEmpty()) {
-            m_replayDirEdit->setText(dir);
-        }
-    });
-    connect(roBrowseBtn, &QPushButton::clicked, this, [this]() {
-        const QString dir = QFileDialog::getExistingDirectory(
-            this, tr("Select Parallel Recording Directory"), m_replayParallelDirEdit->text());
-        if (!dir.isEmpty()) {
-            m_replayParallelDirEdit->setText(dir);
-        }
-    });
-    connect(roClearBtn, &QPushButton::clicked, m_replayParallelDirEdit, &QLineEdit::clear);
-
-    connect(m_replayDirEdit, &QLineEdit::textChanged, this, &MainWindow::updateLiveCliPreview);
-    connect(m_replayContainerCombo, &QComboBox::currentIndexChanged, this, &MainWindow::updateLiveCliPreview);
-    connect(m_replaySecondsSpin, &QSpinBox::valueChanged, this, &MainWindow::updateLiveCliPreview);
-    connect(m_replayStorageCombo, &QComboBox::currentIndexChanged, this, &MainWindow::updateLiveCliPreview);
-    connect(m_replayRestartOnSaveCheck, &QCheckBox::toggled, this, &MainWindow::updateLiveCliPreview);
-    connect(m_replayDateFoldersCheck, &QCheckBox::toggled, this, &MainWindow::updateLiveCliPreview);
-    connect(m_replayParallelDirEdit, &QLineEdit::textChanged, this, &MainWindow::updateLiveCliPreview);
-
-    connect(m_replayStartStopBtn, &QPushButton::clicked, this, &MainWindow::onStartStopReplay);
-    connect(m_replaySaveFullBtn, &QPushButton::clicked, this, &MainWindow::onSaveFullReplay);
-    connect(m_replayParallelToggleBtn, &QPushButton::clicked, this, &MainWindow::onToggleParallelRecording);
-    connect(m_replaySavePartialBtn, &QPushButton::clicked, this, &MainWindow::onSavePartialReplay);
-
-    return scroll;
-}
-
-QWidget *MainWindow::buildAdvancedTab() {
-    m_advancedScroll = new QScrollArea(m_tabs);
-    m_advancedScroll->setWidgetResizable(true);
-    m_advancedScroll->setFrameShape(QFrame::NoFrame);
-
-    m_advancedContent = new QWidget(m_advancedScroll);
-    auto *root = new QVBoxLayout(m_advancedContent);
-
-    auto *encGroup = new QGroupBox(tr("Video Encoding & Color"), m_advancedContent);
-    auto *encForm = new QFormLayout(encGroup);
-
-    m_videoCodecCombo = new QComboBox(encGroup);
-    encForm->addRow(tr("Video Codec (-k):"), m_videoCodecCombo);
-
-    m_encoderCombo = new QComboBox(encGroup);
-    m_encoderCombo->addItem(tr("GPU (Hardware)"), QStringLiteral("gpu"));
-    m_encoderCombo->addItem(tr("CPU (libx264)"), QStringLiteral("cpu"));
-    encForm->addRow(tr("Encoder (-encoder):"), m_encoderCombo);
-
-    m_fallbackCpuCheck = new QCheckBox(
-        tr("Fall back to CPU encoding if hardware encoder is unavailable (-fallback-cpu-encoding)"),
-        encGroup);
-    encForm->addRow(QString(), m_fallbackCpuCheck);
-
-    m_fpsSpin = new QSpinBox(encGroup);
-    m_fpsSpin->setRange(1, 1000);
-    m_fpsSpin->setValue(60);
-    encForm->addRow(tr("Frame Rate (-f):"), m_fpsSpin);
-
-    m_framerateModeCombo = new QComboBox(encGroup);
-    m_framerateModeCombo->addItem(tr("VFR (Variable)"), QStringLiteral("vfr"));
-    m_framerateModeCombo->addItem(tr("CFR (Constant)"), QStringLiteral("cfr"));
-    m_framerateModeCombo->addItem(tr("Content (Content-driven)"), QStringLiteral("content"));
-    encForm->addRow(tr("Framerate Mode (-fm):"), m_framerateModeCombo);
-
-    m_bitrateModeCombo = new QComboBox(encGroup);
-    m_bitrateModeCombo->addItem(tr("Auto"), QStringLiteral("auto"));
-    m_bitrateModeCombo->addItem(QStringLiteral("QP"), QStringLiteral("qp"));
-    m_bitrateModeCombo->addItem(QStringLiteral("VBR"), QStringLiteral("vbr"));
-    m_bitrateModeCombo->addItem(tr("CBR (Constant Bitrate)"), QStringLiteral("cbr"));
-    encForm->addRow(tr("Bitrate Mode (-bm):"), m_bitrateModeCombo);
-
-    m_qualityPresetLabel = new QLabel(tr("Quality Preset (-q):"), encGroup);
-    m_qualityPresetCombo = new QComboBox(encGroup);
-    m_qualityPresetCombo->addItem(tr("Medium"), QStringLiteral("medium"));
-    m_qualityPresetCombo->addItem(tr("High"), QStringLiteral("high"));
-    m_qualityPresetCombo->addItem(tr("Very High (Recommended)"), QStringLiteral("very_high"));
-    m_qualityPresetCombo->addItem(tr("Ultra"), QStringLiteral("ultra"));
-    encForm->addRow(m_qualityPresetLabel, m_qualityPresetCombo);
-
-    m_cbrBitrateLabel = new QLabel(tr("CBR Bitrate (-q):"), encGroup);
-    m_cbrBitrateSpin = new QSpinBox(encGroup);
-    m_cbrBitrateSpin->setRange(1, 500000);
-    m_cbrBitrateSpin->setValue(15000);
-    m_cbrBitrateSpin->setSuffix(tr(" kbps"));
-    encForm->addRow(m_cbrBitrateLabel, m_cbrBitrateSpin);
-
-    m_colorRangeCombo = new QComboBox(encGroup);
-    m_colorRangeCombo->addItem(tr("Limited (MPEG)"), QStringLiteral("limited"));
-    m_colorRangeCombo->addItem(tr("Full (JPEG)"), QStringLiteral("full"));
-    encForm->addRow(tr("Color Range (-cr):"), m_colorRangeCombo);
-
-    auto *pixfmtRow = new QHBoxLayout;
-    m_pixelFormatCombo = new QComboBox(encGroup);
-    m_pixelFormatCombo->addItem(tr("YUV 4:2:0 (Standard)"), QStringLiteral("yuv420"));
-    m_pixelFormatCombo->addItem(tr("YUV 4:4:4 (Sharp Text/Color)"), QStringLiteral("yuv444"));
-    m_yuv444HintLabel = new QLabel(encGroup);
-    pixfmtRow->addWidget(m_pixelFormatCombo, 1);
-    pixfmtRow->addWidget(m_yuv444HintLabel);
-    encForm->addRow(tr("Pixel Format (-pixfmt):"), pixfmtRow);
-
-    m_tuneCombo = new QComboBox(encGroup);
-    m_tuneCombo->addItem(tr("Performance"), QStringLiteral("performance"));
-    m_tuneCombo->addItem(tr("Quality"), QStringLiteral("quality"));
-    encForm->addRow(tr("Tune (-tune):"), m_tuneCombo);
-
-    m_keyintSpin = new QDoubleSpinBox(encGroup);
-    m_keyintSpin->setRange(0.0, 500.0);
-    m_keyintSpin->setSingleStep(0.5);
-    m_keyintSpin->setDecimals(2);
-    m_keyintSpin->setValue(2.0);
-    m_keyintSpin->setSuffix(tr(" sec"));
-    encForm->addRow(tr("Keyframe Interval (-keyint):"), m_keyintSpin);
-
-    m_lowPowerCheck = new QCheckBox(
-        tr("Low-power encoding (-low-power, allows AMD GPUs to downclock)"),
-        encGroup);
-    encForm->addRow(QString(), m_lowPowerCheck);
-
-    m_excludeMetadataCheck = new QCheckBox(tr("Exclude container metadata (-exclude-metadata)"), encGroup);
-    encForm->addRow(QString(), m_excludeMetadataCheck);
-
-    m_writeFirstFrameTsCheck = new QCheckBox(
-        tr("Write first frame timestamp to .ts sidecar file (-write-first-frame-ts)"),
-        encGroup);
-    encForm->addRow(QString(), m_writeFirstFrameTsCheck);
-
-    root->addWidget(encGroup);
-
-    auto *extGroup = new QGroupBox(tr("Post-Processing Script, Plugins & FFmpeg Options"), m_advancedContent);
-    auto *extForm = new QFormLayout(extGroup);
-
-    auto *scRow = new QHBoxLayout;
-    m_postScriptEdit = new QLineEdit(extGroup);
-    m_postScriptEdit->setPlaceholderText(tr("Executable script path (-sc)"));
-    auto *scBrowseBtn = new QPushButton(tr("Browse..."), extGroup);
-    scRow->addWidget(m_postScriptEdit, 1);
-    scRow->addWidget(scBrowseBtn);
-    extForm->addRow(tr("Post-Recording Script (-sc):"), scRow);
-
-    auto *pluginsBox = new QVBoxLayout;
-    m_pluginsList = new QListWidget(extGroup);
-    m_pluginsList->setMaximumHeight(90);
-    auto *pluginBtns = new QHBoxLayout;
-    auto *addPluginBtn = new QPushButton(tr("Add Plugin (.so)"), extGroup);
-    auto *removePluginBtn = new QPushButton(tr("Remove Selected"), extGroup);
-    pluginBtns->addWidget(addPluginBtn);
-    pluginBtns->addWidget(removePluginBtn);
-    pluginBtns->addStretch();
-    pluginsBox->addWidget(m_pluginsList);
-    pluginsBox->addLayout(pluginBtns);
-    extForm->addRow(tr("Plugins (-p):"), pluginsBox);
-
-    m_ffmpegOptsEdit = new QLineEdit(extGroup);
-    m_ffmpegOptsEdit->setPlaceholderText(QStringLiteral("k=v;k2=v2"));
-    extForm->addRow(tr("FFmpeg Muxer (-ffmpeg-opts):"), m_ffmpegOptsEdit);
-
-    m_ffmpegVideoOptsEdit = new QLineEdit(extGroup);
-    m_ffmpegVideoOptsEdit->setPlaceholderText(QStringLiteral("k=v;k2=v2"));
-    extForm->addRow(tr("FFmpeg Video (-ffmpeg-video-opts):"), m_ffmpegVideoOptsEdit);
-
-    m_ffmpegAudioOptsEdit = new QLineEdit(extGroup);
-    m_ffmpegAudioOptsEdit->setPlaceholderText(QStringLiteral("k=v;k2=v2"));
-    extForm->addRow(tr("FFmpeg Audio (-ffmpeg-audio-opts):"), m_ffmpegAudioOptsEdit);
-
-    m_extraArgsEdit = new QLineEdit(extGroup);
-    m_extraArgsEdit->setPlaceholderText(tr("e.g., -gl-debug yes"));
-    extForm->addRow(tr("Extra CLI Arguments:"), m_extraArgsEdit);
-
-    root->addWidget(extGroup);
-
-    auto *shortcutsGroup = new QGroupBox(
-        tr("Global Shortcuts (Dual Safety: D-Bus & XDG Portal)"),
-        m_advancedContent);
-    auto *shortcutsLayout = new QFormLayout(shortcutsGroup);
-
-    m_dbusStatusLabel = new QLabel(tr("Starting..."), shortcutsGroup);
-    m_dbusStatusLabel->setWordWrap(true);
-    shortcutsLayout->addRow(tr("D-Bus Service:"), m_dbusStatusLabel);
-
-    m_portalStatusLabel = new QLabel(tr("Waiting for XDG Portal session..."), shortcutsGroup);
-    m_portalStatusLabel->setWordWrap(true);
-    shortcutsLayout->addRow(tr("Portal Status:"), m_portalStatusLabel);
-
-    m_bindShortcutsBtn = new QPushButton(
-        tr("Configure System Shortcuts (BindShortcuts)"),
-        shortcutsGroup);
-    connect(m_bindShortcutsBtn, &QPushButton::clicked, this, [this]() {
-        m_portalShortcuts->bindShortcuts(PortalShortcuts::defaultShortcuts());
-    });
-    shortcutsLayout->addRow(QString(), m_bindShortcutsBtn);
-
-    root->addWidget(shortcutsGroup);
-
-    auto *uiGroup = new QGroupBox(tr("System Tray & Notifications"), m_advancedContent);
-    auto *uiLayout = new QVBoxLayout(uiGroup);
-    m_hideToTrayCheck = new QCheckBox(tr("Hide to system tray when window is closed"), uiGroup);
-    m_hideOnStartCheck = new QCheckBox(tr("Hide window when recording/replay starts"), uiGroup);
-    m_notifyStartCheck = new QCheckBox(tr("Show notification when recording starts"), uiGroup);
-    m_notifyStopCheck = new QCheckBox(tr("Show notification when replay stops"), uiGroup);
-    m_notifySavedCheck = new QCheckBox(tr("Show notification when video/replay is saved"), uiGroup);
-    uiLayout->addWidget(m_hideToTrayCheck);
-    uiLayout->addWidget(m_hideOnStartCheck);
-    uiLayout->addWidget(m_notifyStartCheck);
-    uiLayout->addWidget(m_notifyStopCheck);
-    uiLayout->addWidget(m_notifySavedCheck);
-    root->addWidget(uiGroup);
-    root->addStretch();
-
-    m_advancedScroll->setWidget(m_advancedContent);
-
-    connect(scBrowseBtn, &QPushButton::clicked, this, [this]() {
-        const QString file = QFileDialog::getOpenFileName(
-            this, tr("Select Post-Recording Script"), m_postScriptEdit->text());
-        if (!file.isEmpty()) {
-            m_postScriptEdit->setText(file);
-        }
-    });
-    connect(addPluginBtn, &QPushButton::clicked, this, [this]() {
-        const QString file = QFileDialog::getOpenFileName(
-            this, tr("Select GSR Plugin (.so)"), QString(), tr("Shared Libraries (*.so);;All Files (*)"));
-        if (!file.isEmpty()) {
-            m_pluginsList->addItem(file);
-            updateLiveCliPreview();
-        }
-    });
-    connect(removePluginBtn, &QPushButton::clicked, this, [this]() {
-        delete m_pluginsList->takeItem(m_pluginsList->currentRow());
-        updateLiveCliPreview();
-    });
-
-    connect(m_videoCodecCombo, &QComboBox::currentIndexChanged, this, [this]() {
-        updateYuv444Hint();
-        updateLiveCliPreview();
-    });
-    connect(m_pixelFormatCombo, &QComboBox::currentIndexChanged, this, [this]() {
-        updateYuv444Hint();
-        updateLiveCliPreview();
-    });
-    connect(m_bitrateModeCombo, &QComboBox::currentIndexChanged, this, [this]() {
-        updateBitrateModeVisibility();
-        updateLiveCliPreview();
-    });
-
-    auto connectPreview = [this](auto *widget, auto signal) {
-        connect(widget, signal, this, &MainWindow::updateLiveCliPreview);
-    };
-    connectPreview(m_encoderCombo, &QComboBox::currentIndexChanged);
-    connectPreview(m_fallbackCpuCheck, &QCheckBox::toggled);
-    connectPreview(m_fpsSpin, &QSpinBox::valueChanged);
-    connectPreview(m_framerateModeCombo, &QComboBox::currentIndexChanged);
-    connectPreview(m_qualityPresetCombo, &QComboBox::currentIndexChanged);
-    connectPreview(m_cbrBitrateSpin, &QSpinBox::valueChanged);
-    connectPreview(m_colorRangeCombo, &QComboBox::currentIndexChanged);
-    connectPreview(m_tuneCombo, &QComboBox::currentIndexChanged);
-    connectPreview(m_keyintSpin, &QDoubleSpinBox::valueChanged);
-    connectPreview(m_lowPowerCheck, &QCheckBox::toggled);
-    connectPreview(m_excludeMetadataCheck, &QCheckBox::toggled);
-    connectPreview(m_writeFirstFrameTsCheck, &QCheckBox::toggled);
-    connectPreview(m_postScriptEdit, &QLineEdit::textChanged);
-    connectPreview(m_ffmpegOptsEdit, &QLineEdit::textChanged);
-    connectPreview(m_ffmpegVideoOptsEdit, &QLineEdit::textChanged);
-    connectPreview(m_ffmpegAudioOptsEdit, &QLineEdit::textChanged);
-    connectPreview(m_extraArgsEdit, &QLineEdit::textChanged);
-
-    return m_advancedScroll;
-}
-
 QWidget *MainWindow::buildBottomLogArea() {
     m_bottomLogPane = new QWidget(m_mainSplitter);
     m_bottomLogPane->setMinimumHeight(80);
@@ -812,30 +391,88 @@ QWidget *MainWindow::buildBottomLogArea() {
     headerLabel->setFont(headerFont);
     layout->addWidget(headerLabel);
 
-    m_cliPreviewEdit = new QLineEdit(m_bottomLogPane);
-    m_cliPreviewEdit->setReadOnly(true);
-    m_cliPreviewEdit->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-    layout->addWidget(m_cliPreviewEdit);
+    m_bottomInnerSplitter = new QSplitter(Qt::Vertical, m_bottomLogPane);
+    m_bottomInnerSplitter->setChildrenCollapsible(false);
 
-    m_logView = new QPlainTextEdit(m_bottomLogPane);
+    m_cliPreviewEdit = new QPlainTextEdit(m_bottomInnerSplitter);
+    m_cliPreviewEdit->setReadOnly(true);
+    m_cliPreviewEdit->setLineWrapMode(QPlainTextEdit::WidgetWidth);
+    m_cliPreviewEdit->setWordWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    m_cliPreviewEdit->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_cliPreviewEdit->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    m_cliPreviewEdit->setMinimumHeight(30);
+    m_cliPreviewEdit->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+
+    m_logView = new QPlainTextEdit(m_bottomInnerSplitter);
     m_logView->setReadOnly(true);
     m_logView->setMaximumBlockCount(400);
-    m_logView->setMinimumHeight(32);
+    m_logView->setMinimumHeight(30);
     m_logView->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-    layout->addWidget(m_logView, 1);
+
+    m_bottomInnerSplitter->addWidget(m_cliPreviewEdit);
+    m_bottomInnerSplitter->addWidget(m_logView);
+    m_bottomInnerSplitter->setStretchFactor(0, 1);
+    m_bottomInnerSplitter->setStretchFactor(1, 3);
+    layout->addWidget(m_bottomInnerSplitter, 1);
 
     return m_bottomLogPane;
 }
 
 void MainWindow::closeEvent(QCloseEvent *event) {
     saveCurrentConfig();
-    if (!m_explicitQuit && m_hideToTrayCheck->isChecked() && m_tray->isAvailable()) {
+    if (!m_explicitQuit && m_advancedTab->hideToTrayOnClose() && m_tray->isAvailable()) {
         event->ignore();
         hide();
         m_tray->setWindowVisible(false);
         return;
     }
+    if (m_quitPending) {
+        event->ignore();
+        return;
+    }
+    if (!m_explicitQuit && m_recorder->isActive()) {
+        event->ignore();
+        confirmAndBeginQuit();
+        return;
+    }
     event->accept();
+}
+
+void MainWindow::confirmAndBeginQuit() {
+    if (m_quitPending)
+        return;
+
+    if (m_recorder->isActive()) {
+        const auto answer = QMessageBox::question(
+            this,
+            tr("Quit GSR Qt"),
+            tr("A recording or replay session is currently active. Stop and finalize it before quitting?"),
+            QMessageBox::Yes | QMessageBox::No,
+            QMessageBox::No);
+        if (answer != QMessageBox::Yes) {
+            return;
+        }
+
+        m_explicitQuit = true;
+        m_quitPending = true;
+        saveCurrentConfig();
+        statusBar()->showMessage(tr("Finalizing active recording before quitting..."));
+        m_quitTimeoutTimer.start(kGracefulQuitTimeoutMs);
+        m_recorder->stop();
+        return;
+    }
+
+    m_explicitQuit = true;
+    saveCurrentConfig();
+    qApp->quit();
+}
+
+QString MainWindow::resolvePortalParentWindow() const {
+    const QString platform = QGuiApplication::platformName();
+    if (platform == QLatin1String("xcb")) {
+        return QStringLiteral("x11:%1").arg(static_cast<qulonglong>(winId()), 0, 16);
+    }
+    return {};
 }
 
 void MainWindow::onInfoReady(const GsrCapabilities &caps) {
@@ -845,7 +482,8 @@ void MainWindow::onInfoReady(const GsrCapabilities &caps) {
     const AppConfig current = collectConfigFromUi();
     populateCaptureTargets(current.capture.target);
     populateContainers(current.recording.container, current.replay.container);
-    populateVideoCodecs(current.advanced.videoCodec);
+    m_advancedTab->setCapabilities(caps);
+    m_advancedTab->populateVideoCodecs(current.advanced.videoCodec);
     m_audioTab->setCapabilities(caps);
 
     m_systemBadgeLabel->setText(QStringLiteral("%1 • %2 • CLI %3")
@@ -855,13 +493,13 @@ void MainWindow::onInfoReady(const GsrCapabilities &caps) {
 
     m_suppressPreviewUpdate = false;
     updateCaptureOptionVisibility();
-    updateYuv444Hint();
+    m_advancedTab->updateYuv444Hint();
     updateLiveCliPreview();
 
     if (caps.displayServer == DisplayServer::Wayland && !m_portalShortcuts->isSessionActive()) {
         m_portalShortcuts->initialize();
     } else if (caps.displayServer == DisplayServer::X11 && !m_portalShortcuts->isSessionActive()) {
-        m_portalStatusLabel->setText(
+        m_advancedTab->setPortalStatusText(
             tr("X11 session detected. For global shortcuts, bind org.findowry.gsrqt D-Bus methods "
                "via KDE Custom Shortcuts."));
     }
@@ -894,10 +532,9 @@ void MainWindow::onStartStopRecording() {
     }
 
     const AppConfig cfg = collectConfigFromUi();
-    m_config = cfg;
-    saveCurrentConfig();
-
     if (m_recorder->start(cfg, m_caps, RecordingMode::Normal)) {
+        m_config = cfg;
+        saveCurrentConfig();
         if (cfg.ui.hideWhenRecordingStarts && m_tray->isAvailable()) {
             hide();
             m_tray->setWindowVisible(false);
@@ -923,10 +560,9 @@ void MainWindow::onStartStopReplay() {
     }
 
     const AppConfig cfg = collectConfigFromUi();
-    m_config = cfg;
-    saveCurrentConfig();
-
     if (m_recorder->start(cfg, m_caps, RecordingMode::Replay)) {
+        m_config = cfg;
+        saveCurrentConfig();
         if (cfg.ui.hideWhenRecordingStarts && m_tray->isAvailable()) {
             hide();
             m_tray->setWindowVisible(false);
@@ -937,12 +573,8 @@ void MainWindow::onStartStopReplay() {
     }
 }
 
-void MainWindow::onSaveFullReplay() {
-    m_recorder->saveReplay(0, std::nullopt);
-}
-
-void MainWindow::onSavePartialReplay() {
-    m_recorder->saveReplay(m_replayPartialSecondsSpin->value(), std::nullopt);
+void MainWindow::onSaveReplay(int seconds) {
+    m_recorder->saveReplay(seconds, std::nullopt);
 }
 
 void MainWindow::onToggleParallelRecording() {
@@ -968,8 +600,8 @@ void MainWindow::onRecorderStateChanged(RecorderController::State state) {
 
     switch (state) {
     case RecorderController::State::Idle:
-        m_recordTimerLabel->setText(QStringLiteral("00:00:00"));
-        m_replayTimerLabel->setText(QStringLiteral("00:00:00"));
+        m_normalTab->setElapsedText(QStringLiteral("00:00:00"));
+        m_replayTab->setElapsedText(QStringLiteral("00:00:00"));
         statusBar()->showMessage(tr("Idle"), 3000);
         break;
     case RecorderController::State::Starting:
@@ -994,9 +626,9 @@ void MainWindow::onElapsedSecondsChanged(qint64 seconds) {
     const QString formatted = formatDuration(seconds);
     const auto st = m_recorder->state();
     if (st == RecorderController::State::Recording || st == RecorderController::State::Paused) {
-        m_recordTimerLabel->setText(formatted);
+        m_normalTab->setElapsedText(formatted);
     } else if (st == RecorderController::State::Replaying) {
-        m_replayTimerLabel->setText(formatted);
+        m_replayTab->setElapsedText(formatted);
     }
     m_tray->setState(st, seconds);
 }
@@ -1004,26 +636,22 @@ void MainWindow::onElapsedSecondsChanged(qint64 seconds) {
 void MainWindow::onReplaySaved(const QString &filePath) {
     appendLogLine(tr("Replay saved: %1").arg(filePath));
     statusBar()->showMessage(tr("Replay saved: %1").arg(filePath), 5000);
-    if (m_notifySavedCheck->isChecked()) {
-        m_tray->showNotification(tr("GSR Qt"),
-                                 tr("Replay saved: %1").arg(filePath));
+    if (m_advancedTab->notifyOnSaved()) {
+        m_tray->showNotification(tr("GSR Qt"), tr("Replay saved: %1").arg(filePath));
     }
 }
 
 void MainWindow::onParallelRecordingChanged(bool active, const QString &savedFilePath) {
+    m_replayTab->setParallelRecordingActive(active);
     if (active) {
-        m_replayParallelToggleBtn->setText(tr("Stop Parallel Recording (-ro)"));
         appendLogLine(tr("Parallel recording started (-ro)."));
         statusBar()->showMessage(tr("Parallel recording in progress (-ro)"), 4000);
-    } else {
-        m_replayParallelToggleBtn->setText(tr("Start Parallel Recording (-ro)"));
-        if (!savedFilePath.isEmpty()) {
-            const QString msg = tr("Parallel recording saved: %1").arg(savedFilePath);
-            appendLogLine(msg);
-            statusBar()->showMessage(msg, 5000);
-            if (m_notifySavedCheck->isChecked()) {
-                m_tray->showNotification(tr("GSR Qt"), msg);
-            }
+    } else if (!savedFilePath.isEmpty()) {
+        const QString msg = tr("Parallel recording saved: %1").arg(savedFilePath);
+        appendLogLine(msg);
+        statusBar()->showMessage(msg, 5000);
+        if (m_advancedTab->notifyOnSaved()) {
+            m_tray->showNotification(tr("GSR Qt"), msg);
         }
     }
 }
@@ -1034,20 +662,21 @@ void MainWindow::onRecordingFinished(const QString &filePath, bool success, cons
 
     if (!success) {
         m_tray->showNotification(tr("GSR Qt"), message, true);
-        return;
-    }
-
-    if (m_recorder->currentMode() == RecordingMode::Normal) {
-        if (m_notifySavedCheck->isChecked()) {
+    } else if (m_recorder->currentMode() == RecordingMode::Normal) {
+        if (m_advancedTab->notifyOnSaved()) {
             const QString body = filePath.isEmpty()
                 ? tr("Recording saved.")
                 : tr("Recording saved: %1").arg(filePath);
             m_tray->showNotification(tr("GSR Qt"), body);
         }
-    } else {
-        if (m_notifyStopCheck->isChecked()) {
-            m_tray->showNotification(tr("GSR Qt"), tr("Replay buffer stopped."));
-        }
+    } else if (m_advancedTab->notifyOnStop()) {
+        m_tray->showNotification(tr("GSR Qt"), tr("Replay buffer stopped."));
+    }
+
+    if (m_quitPending) {
+        m_quitTimeoutTimer.stop();
+        m_quitPending = false;
+        qApp->quit();
     }
 }
 
@@ -1066,23 +695,23 @@ void MainWindow::onLogMessage(const QString &line) {
 void MainWindow::onErrorOccurred(const QString &message) {
     appendLogLine(tr("ERROR: %1").arg(message));
     statusBar()->showMessage(message, 6000);
-    if (m_recorder->state() == RecorderController::State::Idle) {
+    if (m_recorder->state() == RecorderController::State::Idle && !m_quitPending) {
         QMessageBox::warning(this, tr("GSR Qt"), message);
     }
 }
 
 void MainWindow::onPortalSessionReady(bool ok, const QString &error) {
     if (ok) {
-        m_portalStatusLabel->setText(tr("Portal session open; querying bound shortcuts..."));
+        m_advancedTab->setPortalStatusText(tr("Portal session open; querying bound shortcuts..."));
     } else {
-        m_portalStatusLabel->setText(tr("Portal unavailable: %1").arg(error));
+        m_advancedTab->setPortalStatusText(tr("Portal unavailable: %1").arg(error));
         appendLogLine(tr("PortalShortcuts: %1").arg(error));
     }
 }
 
 void MainWindow::onPortalShortcutsUpdated(const QVector<PortalShortcutInfo> &shortcuts) {
     if (shortcuts.isEmpty()) {
-        m_portalStatusLabel->setText(
+        m_advancedTab->setPortalStatusText(
             tr("Portal session active. No shortcuts bound yet; click 'Configure System Shortcuts'."));
         return;
     }
@@ -1094,7 +723,8 @@ void MainWindow::onPortalShortcutsUpdated(const QVector<PortalShortcutInfo> &sho
             : info.triggerDescription;
         parts.append(QStringLiteral("%1 (%2)").arg(info.id, trig));
     }
-    m_portalStatusLabel->setText(tr("Active portal shortcuts: %1").arg(parts.join(QStringLiteral(" | "))));
+    m_advancedTab->setPortalStatusText(
+        tr("Active portal shortcuts: %1").arg(parts.join(QStringLiteral(" | "))));
 }
 
 void MainWindow::onPortalShortcutTriggered(const QString &shortcutId) {
@@ -1104,24 +734,28 @@ void MainWindow::onPortalShortcutTriggered(const QString &shortcutId) {
     } else if (shortcutId == QLatin1String("toggle_pause")) {
         onPauseResumeRecording();
     } else if (shortcutId == QLatin1String("save_replay")) {
-        onSaveFullReplay();
+        onSaveReplay(0);
     } else if (shortcutId == QLatin1String("save_replay_30s")) {
-        m_recorder->saveReplay(30, std::nullopt);
+        onSaveReplay(30);
     } else if (shortcutId == QLatin1String("toggle_parallel_recording")) {
         onToggleParallelRecording();
     }
 }
 
 void MainWindow::onPortalError(const QString &error) {
-    m_portalStatusLabel->setText(error);
+    m_advancedTab->setPortalStatusText(error);
     appendLogLine(tr("PortalShortcuts error: %1").arg(error));
     statusBar()->showMessage(error, 5000);
 }
 
+void MainWindow::onBindShortcutsRequested() {
+    m_portalShortcuts->bindShortcuts(PortalShortcuts::defaultShortcuts(), resolvePortalParentWindow());
+}
+
 void MainWindow::onOpenOutputFolder() {
     QString dirPath = (m_tabs && m_tabs->currentIndex() == 1)
-        ? m_replayDirEdit->text().trimmed()
-        : m_recordDirEdit->text().trimmed();
+        ? m_replayTab->outputDir()
+        : m_normalTab->outputDir();
     if (dirPath.isEmpty()) {
         dirPath = AppConfig::defaultOutputDirectory();
     }
@@ -1181,10 +815,11 @@ void MainWindow::onImportConfig() {
 
     m_config = AppConfig::fromJson(doc.object());
     m_logSplitterRatio = m_config.ui.logSplitterRatio;
+    m_cliLogSplitterRatio = m_config.ui.cliLogSplitterRatio;
     applyConfigToUi(m_config);
     updateCaptureOptionVisibility();
-    updateBitrateModeVisibility();
-    updateYuv444Hint();
+    m_advancedTab->updateBitrateModeVisibility();
+    m_advancedTab->updateYuv444Hint();
     updateLiveCliPreview();
     saveCurrentConfig();
     applySplitterRatio();
@@ -1217,10 +852,11 @@ void MainWindow::onResetToDefaults() {
     }
 
     m_logSplitterRatio = m_config.ui.logSplitterRatio;
+    m_cliLogSplitterRatio = m_config.ui.cliLogSplitterRatio;
     applyConfigToUi(m_config);
     updateCaptureOptionVisibility();
-    updateBitrateModeVisibility();
-    updateYuv444Hint();
+    m_advancedTab->updateBitrateModeVisibility();
+    m_advancedTab->updateYuv444Hint();
     updateLiveCliPreview();
     saveCurrentConfig();
     applySplitterRatio();
@@ -1266,23 +902,22 @@ void MainWindow::onShowAbout() {
     QMessageBox::about(this, tr("About GSR Qt"), text);
 }
 
+void MainWindow::onShowWindowRequested() {
+    TrayController::bringWindowToFront(this);
+    m_tray->setWindowVisible(true);
+}
+
 void MainWindow::onToggleWindowRequested() {
     if (isVisible() && !isMinimized()) {
         hide();
         m_tray->setWindowVisible(false);
     } else {
-        TrayController::bringWindowToFront(this);
-        m_tray->setWindowVisible(true);
+        onShowWindowRequested();
     }
 }
 
 void MainWindow::onQuitRequested() {
-    m_explicitQuit = true;
-    saveCurrentConfig();
-    if (m_recorder->isActive()) {
-        m_recorder->stop();
-    }
-    qApp->quit();
+    confirmAndBeginQuit();
 }
 
 void MainWindow::applyConfigToUi(const AppConfig &config) {
@@ -1296,57 +931,11 @@ void MainWindow::applyConfigToUi(const AppConfig &config) {
     m_cursorCheck->setChecked(config.capture.recordCursor);
     m_restorePortalCheck->setChecked(config.capture.restorePortalSession);
 
-    m_recordDirEdit->setText(config.recording.outputDir);
-    m_recordDateFoldersCheck->setChecked(config.recording.dateFolders);
-
-    m_replayDirEdit->setText(config.replay.outputDir);
-    m_replaySecondsSpin->setValue(config.replay.bufferSeconds);
-    const int storageIdx = m_replayStorageCombo->findData(config.replay.storage);
-    m_replayStorageCombo->setCurrentIndex(storageIdx >= 0 ? storageIdx : 0);
-    m_replayRestartOnSaveCheck->setChecked(config.replay.restartOnSave);
-    m_replayDateFoldersCheck->setChecked(config.replay.dateFolders);
-    m_replayParallelDirEdit->setText(config.replay.parallelRecordDir);
-
     populateContainers(config.recording.container, config.replay.container);
-
+    m_normalTab->loadFromConfig(config.recording);
+    m_replayTab->loadFromConfig(config.replay);
     m_audioTab->loadFromConfig(config.audio);
-
-    populateVideoCodecs(config.advanced.videoCodec);
-    const int encIdx = m_encoderCombo->findData(config.advanced.encoder);
-    m_encoderCombo->setCurrentIndex(encIdx >= 0 ? encIdx : 0);
-    m_fallbackCpuCheck->setChecked(config.advanced.fallbackCpuEncoding);
-    m_fpsSpin->setValue(config.advanced.fps);
-
-    auto setCombo = [](QComboBox *combo, const QString &val) {
-        const int idx = combo->findData(val);
-        combo->setCurrentIndex(idx >= 0 ? idx : 0);
-    };
-    setCombo(m_framerateModeCombo, config.advanced.framerateMode);
-    setCombo(m_bitrateModeCombo, config.advanced.bitrateMode);
-    setCombo(m_qualityPresetCombo, config.advanced.qualityPreset);
-    m_cbrBitrateSpin->setValue(config.advanced.cbrBitrateKbps);
-    setCombo(m_colorRangeCombo, config.advanced.colorRange);
-    setCombo(m_pixelFormatCombo, config.advanced.pixelFormat);
-    setCombo(m_tuneCombo, config.advanced.tune);
-    m_keyintSpin->setValue(config.advanced.keyintSeconds);
-    m_lowPowerCheck->setChecked(config.advanced.lowPower);
-    m_excludeMetadataCheck->setChecked(config.advanced.excludeMetadata);
-    m_writeFirstFrameTsCheck->setChecked(config.advanced.writeFirstFrameTs);
-    m_postScriptEdit->setText(config.advanced.postRecordScript);
-
-    m_pluginsList->clear();
-    m_pluginsList->addItems(config.advanced.plugins);
-
-    m_ffmpegOptsEdit->setText(config.advanced.ffmpegOpts);
-    m_ffmpegVideoOptsEdit->setText(config.advanced.ffmpegVideoOpts);
-    m_ffmpegAudioOptsEdit->setText(config.advanced.ffmpegAudioOpts);
-    m_extraArgsEdit->setText(config.advanced.extraCliArgs);
-
-    m_hideToTrayCheck->setChecked(config.ui.hideToTrayOnClose);
-    m_hideOnStartCheck->setChecked(config.ui.hideWhenRecordingStarts);
-    m_notifyStartCheck->setChecked(config.ui.notifyOnStart);
-    m_notifyStopCheck->setChecked(config.ui.notifyOnStop);
-    m_notifySavedCheck->setChecked(config.ui.notifyOnSaved);
+    m_advancedTab->loadFromConfig(config.advanced, config.ui);
 
     if (m_toggleLogPanelAction) {
         const QSignalBlocker blocker(m_toggleLogPanelAction);
@@ -1380,57 +969,20 @@ AppConfig MainWindow::collectConfigFromUi() const {
     cfg.capture.recordCursor = m_cursorCheck->isChecked();
     cfg.capture.restorePortalSession = m_restorePortalCheck->isChecked();
 
-    cfg.recording.outputDir = m_recordDirEdit->text().trimmed();
-    cfg.recording.container = m_recordContainerCombo->currentData().toString();
-    cfg.recording.dateFolders = m_recordDateFoldersCheck->isChecked();
-
-    cfg.replay.outputDir = m_replayDirEdit->text().trimmed();
-    cfg.replay.container = m_replayContainerCombo->currentData().toString();
-    cfg.replay.bufferSeconds = m_replaySecondsSpin->value();
-    cfg.replay.storage = m_replayStorageCombo->currentData().toString();
-    cfg.replay.restartOnSave = m_replayRestartOnSaveCheck->isChecked();
-    cfg.replay.dateFolders = m_replayDateFoldersCheck->isChecked();
-    cfg.replay.parallelRecordDir = m_replayParallelDirEdit->text().trimmed();
-
+    cfg.recording = m_normalTab->toConfig();
+    cfg.replay = m_replayTab->toConfig();
     cfg.audio = m_audioTab->toConfig();
+    m_advancedTab->collectConfig(cfg.advanced, cfg.ui);
 
-    cfg.advanced.videoCodec = m_videoCodecCombo->currentData().toString();
-    cfg.advanced.encoder = m_encoderCombo->currentData().toString();
-    cfg.advanced.fallbackCpuEncoding = m_fallbackCpuCheck->isChecked();
-    cfg.advanced.fps = m_fpsSpin->value();
-    cfg.advanced.framerateMode = m_framerateModeCombo->currentData().toString();
-    cfg.advanced.bitrateMode = m_bitrateModeCombo->currentData().toString();
-    cfg.advanced.qualityPreset = m_qualityPresetCombo->currentData().toString();
-    cfg.advanced.cbrBitrateKbps = m_cbrBitrateSpin->value();
-    cfg.advanced.colorRange = m_colorRangeCombo->currentData().toString();
-    cfg.advanced.pixelFormat = m_pixelFormatCombo->currentData().toString();
-    cfg.advanced.tune = m_tuneCombo->currentData().toString();
-    cfg.advanced.keyintSeconds = m_keyintSpin->value();
-    cfg.advanced.lowPower = m_lowPowerCheck->isChecked();
-    cfg.advanced.excludeMetadata = m_excludeMetadataCheck->isChecked();
-    cfg.advanced.writeFirstFrameTs = m_writeFirstFrameTsCheck->isChecked();
-    cfg.advanced.postRecordScript = m_postScriptEdit->text().trimmed();
-
-    cfg.advanced.plugins.clear();
-    for (int i = 0; i < m_pluginsList->count(); ++i) {
-        const QString item = m_pluginsList->item(i)->text().trimmed();
-        if (!item.isEmpty()) {
-            cfg.advanced.plugins.append(item);
-        }
-    }
-
-    cfg.advanced.ffmpegOpts = m_ffmpegOptsEdit->text().trimmed();
-    cfg.advanced.ffmpegVideoOpts = m_ffmpegVideoOptsEdit->text().trimmed();
-    cfg.advanced.ffmpegAudioOpts = m_ffmpegAudioOptsEdit->text().trimmed();
-    cfg.advanced.extraCliArgs = m_extraArgsEdit->text().trimmed();
-
-    cfg.ui.hideToTrayOnClose = m_hideToTrayCheck->isChecked();
-    cfg.ui.hideWhenRecordingStarts = m_hideOnStartCheck->isChecked();
-    cfg.ui.notifyOnStart = m_notifyStartCheck->isChecked();
-    cfg.ui.notifyOnStop = m_notifyStopCheck->isChecked();
-    cfg.ui.notifyOnSaved = m_notifySavedCheck->isChecked();
     cfg.ui.showLogPanel = m_toggleLogPanelAction ? m_toggleLogPanelAction->isChecked() : true;
     cfg.ui.logSplitterRatio = std::clamp(m_logSplitterRatio, 0.10, 0.95);
+    cfg.ui.cliLogSplitterRatio = std::clamp(m_cliLogSplitterRatio, 0.10, 0.90);
+
+    const QSize winSize = isMaximized() ? normalGeometry().size() : size();
+    if (winSize.isValid() && winSize.width() >= 480 && winSize.height() >= 400) {
+        cfg.ui.windowWidth = std::clamp(winSize.width(), 480, 7680);
+        cfg.ui.windowHeight = std::clamp(winSize.height(), 400, 4320);
+    }
 
     if (m_langTrAction && m_langTrAction->isChecked()) {
         cfg.ui.language = QStringLiteral("tr");
@@ -1459,6 +1011,16 @@ void MainWindow::applySplitterRatio() {
     const int topHeight = qMax(110, qRound(static_cast<double>(total) * std::clamp(m_logSplitterRatio, 0.10, 0.95)));
     const int bottomHeight = qMax(80, total - topHeight);
     m_mainSplitter->setSizes({topHeight, bottomHeight});
+
+    if (m_bottomInnerSplitter) {
+        const int innerTotal = qMax(60, m_bottomInnerSplitter->height() > 0
+                                            ? m_bottomInnerSplitter->height()
+                                            : qMax(60, bottomHeight - 24));
+        const int cliHeight = qMax(30, qRound(static_cast<double>(innerTotal) *
+                                              std::clamp(m_cliLogSplitterRatio, 0.10, 0.90)));
+        const int logHeight = qMax(30, innerTotal - cliHeight);
+        m_bottomInnerSplitter->setSizes({cliHeight, logHeight});
+    }
 }
 
 void MainWindow::populateCaptureTargets(const QString &preferredTarget) {
@@ -1522,44 +1084,8 @@ void MainWindow::populateContainers(const QString &preferredNormal, const QStrin
         };
     }
 
-    auto fillCombo = [&](QComboBox *combo, const QString &preferred) {
-        const QSignalBlocker blocker(combo);
-        combo->clear();
-        for (const QString &c : fileContainers) {
-            combo->addItem(c, c);
-        }
-        int idx = combo->findData(preferred);
-        if (idx < 0) {
-            idx = combo->findData(QStringLiteral("mkv"));
-        }
-        combo->setCurrentIndex(idx >= 0 ? idx : 0);
-    };
-
-    fillCombo(m_recordContainerCombo, preferredNormal);
-    fillCombo(m_replayContainerCombo, preferredReplay);
-}
-
-void MainWindow::populateVideoCodecs(const QString &preferredCodec) {
-    const QSignalBlocker blocker(m_videoCodecCombo);
-    m_videoCodecCombo->clear();
-    m_videoCodecCombo->addItem(tr("Auto (Recommended)"), QStringLiteral("auto"));
-
-    QStringList codecs = m_caps.videoCodecs;
-    if (codecs.isEmpty()) {
-        codecs = {QStringLiteral("h264"), QStringLiteral("hevc"), QStringLiteral("av1"), QStringLiteral("h264_software")};
-    }
-    for (const QString &c : codecs) {
-        m_videoCodecCombo->addItem(c, c);
-    }
-
-    if (!preferredCodec.isEmpty()) {
-        int idx = m_videoCodecCombo->findData(preferredCodec);
-        if (idx < 0) {
-            m_videoCodecCombo->addItem(tr("%1 (not reported on system)").arg(preferredCodec), preferredCodec);
-            idx = m_videoCodecCombo->count() - 1;
-        }
-        m_videoCodecCombo->setCurrentIndex(idx);
-    }
+    m_normalTab->setContainers(fileContainers, preferredNormal);
+    m_replayTab->setContainers(fileContainers, preferredReplay);
 }
 
 void MainWindow::updateCaptureOptionVisibility() {
@@ -1578,94 +1104,22 @@ void MainWindow::updateCaptureOptionVisibility() {
     m_scaleHeightSpin->setEnabled(dimsEnabled);
 }
 
-void MainWindow::updateBitrateModeVisibility() {
-    const bool isCbr = (m_bitrateModeCombo->currentData().toString() == QLatin1String("cbr"));
-    m_qualityPresetLabel->setVisible(!isCbr);
-    m_qualityPresetCombo->setVisible(!isCbr);
-    m_cbrBitrateLabel->setVisible(isCbr);
-    m_cbrBitrateSpin->setVisible(isCbr);
-}
-
-void MainWindow::updateYuv444Hint() {
-    const QString codec = m_videoCodecCombo->currentData().toString();
-    const bool yuv444Selected = (m_pixelFormatCombo->currentData().toString() == QLatin1String("yuv444"));
-
-    if (m_caps.yuv444Codecs.isEmpty() || codec == QLatin1String("auto")) {
-        m_yuv444HintLabel->setText(QString());
-        return;
-    }
-
-    if (m_caps.supportsYuv444(codec)) {
-        m_yuv444HintLabel->setText(tr("✓ %1 supports YUV444").arg(codec));
-    } else if (yuv444Selected) {
-        m_yuv444HintLabel->setText(tr("⚠ %1 does not support YUV444 (may fall back to yuv420)").arg(codec));
-    } else {
-        m_yuv444HintLabel->setText(tr("(%1 YUV420 only)").arg(codec));
-    }
-}
-
 void MainWindow::updateUiLockForState(RecorderController::State state) {
     const bool idle = (state == RecorderController::State::Idle);
-    const bool transitioning = (state == RecorderController::State::Starting || state == RecorderController::State::Stopping);
-    const bool recActive = (state == RecorderController::State::Recording || state == RecorderController::State::Paused);
-    const bool replayActive = (state == RecorderController::State::Replaying);
 
     m_captureGroup->setEnabled(idle);
-    m_normalSettingsGroup->setEnabled(idle);
-    m_replaySettingsGroup->setEnabled(idle);
     m_audioTab->setEnabled(idle);
-    m_advancedContent->setEnabled(idle);
+    m_advancedTab->setSettingsEnabled(idle);
     if (m_importConfigAction)
         m_importConfigAction->setEnabled(idle);
     if (m_resetConfigAction)
         m_resetConfigAction->setEnabled(idle);
 
-    auto setReplaySaveEnabled = [this](bool enabled) {
-        m_replaySaveFullBtn->setEnabled(enabled);
-        m_replaySavePartialBtn->setEnabled(enabled);
-        for (QPushButton *btn : m_replayQuickSaveButtons) {
-            btn->setEnabled(enabled);
-        }
-    };
-
-    if (idle) {
-        m_recordStartStopBtn->setText(tr("Start Recording"));
-        m_recordStartStopBtn->setEnabled(true);
-        m_recordPauseBtn->setText(tr("Pause"));
-        m_recordPauseBtn->setEnabled(false);
-
-        m_replayStartStopBtn->setText(tr("Start Replay"));
-        m_replayStartStopBtn->setEnabled(true);
-        setReplaySaveEnabled(false);
-        m_replayParallelToggleBtn->setText(tr("Start Parallel Recording (-ro)"));
-        m_replayParallelToggleBtn->setEnabled(false);
-    } else if (transitioning) {
-        m_recordStartStopBtn->setEnabled(false);
-        m_recordPauseBtn->setEnabled(false);
-        m_replayStartStopBtn->setEnabled(false);
-        setReplaySaveEnabled(false);
-        m_replayParallelToggleBtn->setEnabled(false);
-    } else if (recActive) {
-        m_recordStartStopBtn->setText(tr("Stop Recording"));
-        m_recordStartStopBtn->setEnabled(true);
-        m_recordPauseBtn->setText(state == RecorderController::State::Paused ? tr("Resume") : tr("Pause"));
-        m_recordPauseBtn->setEnabled(true);
-
-        m_replayStartStopBtn->setEnabled(false);
-        setReplaySaveEnabled(false);
-        m_replayParallelToggleBtn->setEnabled(false);
-    } else if (replayActive) {
-        m_recordStartStopBtn->setEnabled(false);
-        m_recordPauseBtn->setEnabled(false);
-
-        m_replayStartStopBtn->setText(tr("Stop Replay"));
-        m_replayStartStopBtn->setEnabled(true);
-        setReplaySaveEnabled(true);
-        m_replayParallelToggleBtn->setEnabled(m_recorder->hasParallelRecordDir());
-        m_replayParallelToggleBtn->setText(m_recorder->isParallelRecordingActive()
-            ? tr("Stop Parallel Recording (-ro)")
-            : tr("Start Parallel Recording (-ro)"));
-    }
+    m_normalTab->updateForState(state);
+    m_replayTab->updateForState(
+        state,
+        m_recorder->hasParallelRecordDir(),
+        m_recorder->isParallelRecordingActive());
 }
 
 void MainWindow::updateLiveCliPreview() {
@@ -1679,9 +1133,9 @@ void MainWindow::updateLiveCliPreview() {
 
     const BuildResult res = CommandBuilder::build(cfg, m_caps, opts);
     if (res.ok) {
-        m_cliPreviewEdit->setText(QStringLiteral("gpu-screen-recorder ") + res.arguments.join(QLatin1Char(' ')));
+        m_cliPreviewEdit->setPlainText(formatShellCommand(QStringLiteral("gpu-screen-recorder"), res.arguments));
     } else {
-        m_cliPreviewEdit->setText(tr("[Invalid setting] %1").arg(res.error));
+        m_cliPreviewEdit->setPlainText(tr("[Invalid setting] %1").arg(res.error));
     }
 }
 
@@ -1689,17 +1143,6 @@ void MainWindow::appendLogLine(const QString &line) {
     if (m_logView && !line.isEmpty()) {
         m_logView->appendPlainText(line);
     }
-}
-
-QString MainWindow::formatDuration(qint64 seconds) {
-    const qint64 clamped = qMax<qint64>(0, seconds);
-    const qint64 hrs = clamped / 3600;
-    const qint64 mins = (clamped % 3600) / 60;
-    const qint64 secs = clamped % 60;
-    return QStringLiteral("%1:%2:%3")
-        .arg(hrs, 2, 10, QLatin1Char('0'))
-        .arg(mins, 2, 10, QLatin1Char('0'))
-        .arg(secs, 2, 10, QLatin1Char('0'));
 }
 
 } // namespace gsr

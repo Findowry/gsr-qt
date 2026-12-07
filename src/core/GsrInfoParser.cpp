@@ -2,6 +2,7 @@
 
 #include <QRegularExpression>
 #include <QSet>
+#include <QTimer>
 
 namespace gsr {
 
@@ -56,13 +57,6 @@ void appendUnique(QStringList &list, const QString &value) {
     }
 }
 
-QString formatProcessStartError(const QString &binaryPath, QProcess::ProcessError error, const QString &errorString) {
-    if (error == QProcess::FailedToStart) {
-        return QStringLiteral("Failed to execute '%1': %2").arg(binaryPath, errorString);
-    }
-    return QStringLiteral("Process error for '%1': %2").arg(binaryPath, errorString);
-}
-
 } // namespace
 
 GsrInfoParser::GsrInfoParser(QObject *parent)
@@ -105,6 +99,16 @@ void GsrInfoParser::cancelInFlightProcess(QPointer<QProcess> &processSlot) {
     oldProc->disconnect(this);
     if (oldProc->state() != QProcess::NotRunning) {
         connect(oldProc, &QProcess::finished, oldProc, &QObject::deleteLater);
+        connect(oldProc, &QProcess::errorOccurred, oldProc, [oldProc](QProcess::ProcessError err) {
+            if (err == QProcess::FailedToStart) {
+                oldProc->deleteLater();
+            }
+        });
+        QTimer::singleShot(1500, oldProc, [oldProc]() {
+            if (oldProc->state() != QProcess::NotRunning) {
+                oldProc->kill();
+            }
+        });
         oldProc->terminate();
     } else {
         oldProc->deleteLater();
@@ -124,9 +128,9 @@ void GsrInfoParser::queryInfo() {
     m_infoProcess = proc;
 
     connect(proc, &QProcess::errorOccurred, this, [this, proc](QProcess::ProcessError err) {
-        if (m_infoProcess != proc)
+        if (err != QProcess::FailedToStart || m_infoProcess != proc)
             return;
-        const QString msg = formatProcessStartError(m_binaryPath, err, proc->errorString());
+        const QString msg = tr("Failed to execute '%1': %2").arg(m_binaryPath, proc->errorString());
         m_infoProcess.clear();
         proc->deleteLater();
         emit infoFailed(-1, msg);
@@ -142,13 +146,17 @@ void GsrInfoParser::queryInfo() {
 
         if (exitStatus != QProcess::NormalExit || exitCode != 0) {
             QString detail;
-            if (exitCode == 22) {
-                detail = QStringLiteral("OpenGL/EGL initialization failed (exit code 22).");
+            if (exitStatus == QProcess::CrashExit) {
+                detail = stdErr.isEmpty()
+                    ? tr("gpu-screen-recorder --info crashed unexpectedly (exit code %1).").arg(exitCode)
+                    : stdErr;
+            } else if (exitCode == 22) {
+                detail = tr("OpenGL/EGL initialization failed (exit code 22).");
             } else if (exitCode == 11) {
-                detail = QStringLiteral("Video codec query failed (exit code 11).");
+                detail = tr("Video codec query failed (exit code 11).");
             } else {
                 detail = stdErr.isEmpty()
-                    ? QStringLiteral("gpu-screen-recorder --info exited with code %1.").arg(exitCode)
+                    ? tr("gpu-screen-recorder --info exited with code %1.").arg(exitCode)
                     : stdErr;
             }
             emit infoFailed(exitCode, detail);
@@ -168,9 +176,9 @@ void GsrInfoParser::queryAudioDevices() {
     m_audioDevicesProcess = proc;
 
     connect(proc, &QProcess::errorOccurred, this, [this, proc](QProcess::ProcessError err) {
-        if (m_audioDevicesProcess != proc)
+        if (err != QProcess::FailedToStart || m_audioDevicesProcess != proc)
             return;
-        const QString msg = formatProcessStartError(m_binaryPath, err, proc->errorString());
+        const QString msg = tr("Failed to execute '%1': %2").arg(m_binaryPath, proc->errorString());
         m_audioDevicesProcess.clear();
         proc->deleteLater();
         emit audioDevicesFailed(msg);
@@ -186,7 +194,7 @@ void GsrInfoParser::queryAudioDevices() {
 
         if (exitStatus != QProcess::NormalExit || exitCode != 0) {
             const QString detail = stdErr.isEmpty()
-                ? QStringLiteral("gpu-screen-recorder --list-audio-devices exited with code %1.").arg(exitCode)
+                ? tr("gpu-screen-recorder --list-audio-devices exited with code %1.").arg(exitCode)
                 : stdErr;
             emit audioDevicesFailed(detail);
             return;
@@ -205,9 +213,9 @@ void GsrInfoParser::queryApplicationAudio() {
     m_appAudioProcess = proc;
 
     connect(proc, &QProcess::errorOccurred, this, [this, proc](QProcess::ProcessError err) {
-        if (m_appAudioProcess != proc)
+        if (err != QProcess::FailedToStart || m_appAudioProcess != proc)
             return;
-        const QString msg = formatProcessStartError(m_binaryPath, err, proc->errorString());
+        const QString msg = tr("Failed to execute '%1': %2").arg(m_binaryPath, proc->errorString());
         m_appAudioProcess.clear();
         proc->deleteLater();
         emit applicationAudioFailed(msg);
@@ -223,7 +231,7 @@ void GsrInfoParser::queryApplicationAudio() {
 
         if (exitStatus != QProcess::NormalExit || exitCode != 0) {
             const QString detail = stdErr.isEmpty()
-                ? QStringLiteral("gpu-screen-recorder --list-application-audio exited with code %1.").arg(exitCode)
+                ? tr("gpu-screen-recorder --list-application-audio exited with code %1.").arg(exitCode)
                 : stdErr;
             emit applicationAudioFailed(detail);
             return;

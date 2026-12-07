@@ -10,6 +10,7 @@
 #include <QPointer>
 #include <QProcess>
 #include <QString>
+#include <QStringList>
 #include <QTimer>
 
 #include <cstdint>
@@ -22,6 +23,8 @@ class RecorderController : public QObject {
     Q_OBJECT
 
 public:
+    static constexpr qsizetype kMaxIpcReplyBytes = 64 * 1024;
+
     enum class State {
         Idle,
         Starting,
@@ -86,6 +89,9 @@ private slots:
 private:
     [[nodiscard]] QString generateIpcSocketPath();
     [[nodiscard]] QString activeIpcSocketPath() const;
+    [[nodiscard]] bool isInsideParallelDir(const QString &filePath) const;
+    bool markPathHandledIfNew(const QString &filePath);
+    void resetInFlightFlags();
     void setState(State newState);
     void resetTiming();
     void updatePausedTiming(bool paused);
@@ -109,14 +115,20 @@ private:
     State m_state = State::Idle;
     RecordingMode m_mode = RecordingMode::Normal;
     QString m_expectedOutputPath;
+    QString m_parallelRecordDir;
     QString m_lastSavedFilePath;
-    QString m_lastIpcReplayPath;
-    QString m_lastIpcParallelPath;
+    QStringList m_handledSavedPaths;
     QString m_stdoutBuffer;
     QString m_stderrBuffer;
     bool m_stopRequestedByUser = false;
     bool m_parallelRecordingActive = false;
     bool m_hasParallelRecordDir = false;
+
+    bool m_stopInFlight = false;
+    bool m_pauseInFlight = false;
+    bool m_replaySaveInFlight = false;
+    bool m_parallelToggleInFlight = false;
+
     std::int64_t m_nextRequestId = 1;
     std::int64_t m_socketCounter = 0;
 };

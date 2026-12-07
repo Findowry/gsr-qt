@@ -195,6 +195,9 @@ QJsonObject AppConfig::toJson() const {
     uiObj.insert(QStringLiteral("notifyOnSaved"), ui.notifyOnSaved);
     uiObj.insert(QStringLiteral("showLogPanel"), ui.showLogPanel);
     uiObj.insert(QStringLiteral("logSplitterRatio"), ui.logSplitterRatio);
+    uiObj.insert(QStringLiteral("cliLogSplitterRatio"), ui.cliLogSplitterRatio);
+    uiObj.insert(QStringLiteral("windowWidth"), ui.windowWidth);
+    uiObj.insert(QStringLiteral("windowHeight"), ui.windowHeight);
     uiObj.insert(QStringLiteral("language"), ui.language);
 
     QJsonObject root;
@@ -221,8 +224,8 @@ AppConfig AppConfig::fromJson(const QJsonObject &root) {
         config.capture.target = readString(obj, QStringLiteral("target"), config.capture.target);
         config.capture.regionGeometry = readString(obj, QStringLiteral("regionGeometry"), config.capture.regionGeometry);
         config.capture.scaleResolution = readBool(obj, QStringLiteral("scaleResolution"), config.capture.scaleResolution);
-        config.capture.scaleWidth = readIntClamped(obj, QStringLiteral("scaleWidth"), config.capture.scaleWidth, 5, 16384);
-        config.capture.scaleHeight = readIntClamped(obj, QStringLiteral("scaleHeight"), config.capture.scaleHeight, 5, 16384);
+        config.capture.scaleWidth = readIntClamped(obj, QStringLiteral("scaleWidth"), config.capture.scaleWidth, 16, 16384);
+        config.capture.scaleHeight = readIntClamped(obj, QStringLiteral("scaleHeight"), config.capture.scaleHeight, 16, 16384);
         config.capture.recordCursor = readBool(obj, QStringLiteral("recordCursor"), config.capture.recordCursor);
         config.capture.restorePortalSession = readBool(obj, QStringLiteral("restorePortalSession"), config.capture.restorePortalSession);
         config.capture.portalSessionTokenPath = readString(obj, QStringLiteral("portalSessionTokenPath"), config.capture.portalSessionTokenPath);
@@ -367,6 +370,9 @@ AppConfig AppConfig::fromJson(const QJsonObject &root) {
         config.ui.notifyOnSaved = readBool(obj, QStringLiteral("notifyOnSaved"), config.ui.notifyOnSaved);
         config.ui.showLogPanel = readBool(obj, QStringLiteral("showLogPanel"), config.ui.showLogPanel);
         config.ui.logSplitterRatio = readDoubleClamped(obj, QStringLiteral("logSplitterRatio"), config.ui.logSplitterRatio, 0.10, 0.95);
+        config.ui.cliLogSplitterRatio = readDoubleClamped(obj, QStringLiteral("cliLogSplitterRatio"), config.ui.cliLogSplitterRatio, 0.10, 0.90);
+        config.ui.windowWidth = readIntClamped(obj, QStringLiteral("windowWidth"), config.ui.windowWidth, 480, 7680);
+        config.ui.windowHeight = readIntClamped(obj, QStringLiteral("windowHeight"), config.ui.windowHeight, 400, 4320);
         config.ui.language = readChoice(
             obj,
             QStringLiteral("language"),

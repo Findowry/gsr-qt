@@ -16,10 +16,13 @@ class TestRecorderController : public QObject {
 
 private slots:
     void checkStatusReflectsServerPresence();
+    void idleCommandsAreIgnoredQuietly();
     void ipcSetPausedAndSaveReplayWireFormat();
     void ipcParallelRecordingStartAndStop();
+    void ipcOversizedReplyIsRejected();
     void ipcStopDeferredReplyAndProcessExit();
     void signalFallbackStopsChildWhenSocketUnavailable();
+    void replayStdoutDeduplicationAndParallelDirClassification();
     void decodeExitCodesMatchCoreCli();
 };
 
@@ -42,6 +45,20 @@ void TestRecorderController::checkStatusReflectsServerPresence() {
     controller.checkStatus();
     QTRY_COMPARE(spy.count(), 1);
     QCOMPARE(spy.takeFirst().at(0).toBool(), true);
+}
+
+void TestRecorderController::idleCommandsAreIgnoredQuietly() {
+    gsr::RecorderController controller;
+    QSignalSpy errSpy(&controller, &gsr::RecorderController::errorOccurred);
+    QSignalSpy logSpy(&controller, &gsr::RecorderController::logMessage);
+
+    controller.saveReplay(0);
+    controller.setPaused(true);
+    controller.togglePause();
+    controller.toggleParallelRecording();
+
+    QCOMPARE(errSpy.count(), 0);
+    QCOMPARE(logSpy.count(), 0);
 }
 
 void TestRecorderController::ipcSetPausedAndSaveReplayWireFormat() {
@@ -150,6 +167,41 @@ void TestRecorderController::ipcParallelRecordingStartAndStop() {
         QStringLiteral("start-replay-recording"),
         QStringLiteral("stop-replay-recording")
     }));
+}
+
+void TestRecorderController::ipcOversizedReplyIsRejected() {
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString sockPath = tempDir.filePath(QStringLiteral("oversize.sock"));
+
+    QLocalServer server;
+    QVERIFY(server.listen(sockPath));
+
+    connect(&server, &QLocalServer::newConnection, this, [&]() {
+        QLocalSocket *client = server.nextPendingConnection();
+        connect(client, &QLocalSocket::readyRead, this, [client]() {
+            (void)client->readAll();
+            client->write(QByteArray(gsr::RecorderController::kMaxIpcReplyBytes + 128, 'A'));
+            client->flush();
+        });
+    });
+
+    gsr::RecorderController controller;
+    controller.setIpcSocketPathForTesting(sockPath);
+
+    bool gotCallback = false;
+    bool okResult = true;
+    QString errMsg;
+    controller.sendIpcCommand(QStringLiteral("status"), QJsonValue(), 2000,
+                              [&](bool ok, const QString &, const QString &err) {
+                                  gotCallback = true;
+                                  okResult = ok;
+                                  errMsg = err;
+                              });
+
+    QTRY_VERIFY(gotCallback);
+    QCOMPARE(okResult, false);
+    QVERIFY(errMsg.contains(QStringLiteral("64 KB")));
 }
 
 void TestRecorderController::ipcStopDeferredReplyAndProcessExit() {
@@ -263,6 +315,69 @@ void TestRecorderController::signalFallbackStopsChildWhenSocketUnavailable() {
     const QList<QVariant> result = finishedSpy.takeFirst();
     QVERIFY2(result.at(1).toBool(), qPrintable(result.at(2).toString()));
     QCOMPARE(controller.state(), gsr::RecorderController::State::Idle);
+}
+
+void TestRecorderController::replayStdoutDeduplicationAndParallelDirClassification() {
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString replayDir = tempDir.filePath(QStringLiteral("replays"));
+    const QString parallelDir = tempDir.filePath(QStringLiteral("parallel"));
+    const QString replayFile = replayDir + QStringLiteral("/Replay_1.mkv");
+    const QString parallelFile = parallelDir + QStringLiteral("/Video_1.mkv");
+    const QString sockPath = tempDir.filePath(QStringLiteral("dedup.sock"));
+    const QString scriptPath = tempDir.filePath(QStringLiteral("mock_replay.sh"));
+
+    QFile script(scriptPath);
+    QVERIFY(script.open(QIODevice::WriteOnly));
+    script.write(QStringLiteral(
+        "#!/bin/sh\n"
+        "trap 'exit 0' INT TERM\n"
+        "printf '%1\\n'\n"
+        "printf '%2\\n'\n"
+        "while true; do sleep 0.05; done\n").arg(replayFile, parallelFile).toUtf8());
+    script.close();
+    QVERIFY(script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+
+    QLocalServer server;
+    QVERIFY(server.listen(sockPath));
+    connect(&server, &QLocalServer::newConnection, this, [&]() {
+        QLocalSocket *client = server.nextPendingConnection();
+        connect(client, &QLocalSocket::readyRead, this, [client, replayFile]() {
+            const QJsonObject req = QJsonDocument::fromJson(client->readAll().trimmed()).object();
+            const qint64 id = req.value(QStringLiteral("id")).toInteger();
+            QJsonObject reply;
+            reply.insert(QStringLiteral("id"), id);
+            reply.insert(QStringLiteral("result"), QStringLiteral("ok"));
+            reply.insert(QStringLiteral("data"), replayFile);
+            client->write(QJsonDocument(reply).toJson(QJsonDocument::Compact) + '\n');
+            client->flush();
+        });
+    });
+
+    gsr::RecorderController controller;
+    controller.setBinaryPath(scriptPath);
+    controller.setIpcSocketPathForTesting(sockPath);
+
+    gsr::GsrCapabilities caps;
+    gsr::AppConfig cfg = gsr::AppConfig::createDefault();
+    cfg.capture.target = QStringLiteral("HDMI-A-1");
+    cfg.replay.outputDir = replayDir;
+    cfg.replay.parallelRecordDir = parallelDir;
+
+    QSignalSpy replaySpy(&controller, &gsr::RecorderController::replaySaved);
+    QSignalSpy parallelSpy(&controller, &gsr::RecorderController::parallelRecordingChanged);
+
+    QVERIFY(controller.start(cfg, caps, gsr::RecordingMode::Replay));
+    QTRY_COMPARE(replaySpy.count(), 1);
+    QCOMPARE(replaySpy.first().at(0).toString(), replayFile);
+    QTRY_COMPARE(parallelSpy.count(), 1);
+    QCOMPARE(parallelSpy.first().at(0).toBool(), false);
+    QCOMPARE(parallelSpy.first().at(1).toString(), parallelFile);
+
+    // Calling saveReplay returning the exact same path must not emit a duplicate replaySaved
+    controller.saveReplay(0);
+    QTest::qWait(150);
+    QCOMPARE(replaySpy.count(), 1);
 }
 
 void TestRecorderController::decodeExitCodesMatchCoreCli() {

@@ -37,7 +37,7 @@ void TestAssetsI18n::traySvgIconsAreValid() {
         QStringLiteral(":/icons/tray-paused.svg"),
     };
 
-    for (const QString& path : paths) {
+    for (const QString &path : paths) {
         QSvgRenderer renderer(path);
         QVERIFY2(renderer.isValid(), qPrintable(QStringLiteral("Invalid tray SVG: ") + path));
         QVERIFY(!renderer.defaultSize().isEmpty());
@@ -78,10 +78,22 @@ void TestAssetsI18n::turkishTranslatorCoversAllContexts() {
     QCOMPARE(translator.translate("gsr::MainWindow", "1. Normal Recording"),
              QStringLiteral("1. Normal Kayıt"));
 
+    QCOMPARE(translator.translate("gsr::NormalRecordTab", "Start Recording"),
+             QStringLiteral("Kaydı Başlat"));
+    QCOMPARE(translator.translate("gsr::ReplayBufferTab", "Save Full Replay"),
+             QStringLiteral("Tam Replay Kaydet"));
+    QCOMPARE(translator.translate("gsr::AdvancedTab", "Video Encoding & Color"),
+             QStringLiteral("Video Kodlama ve Renk"));
     QCOMPARE(translator.translate("gsr::AudioTracksTab", "General Audio Settings"),
              QStringLiteral("Genel Ses Ayarları"));
     QCOMPARE(translator.translate("gsr::TrayController", "Hide Window"),
              QStringLiteral("Pencereyi Gizle"));
+    QCOMPARE(translator.translate("gsr::CommandBuilder", "Capture target cannot be empty."),
+             QStringLiteral("Yakalama hedefi boş olamaz."));
+    QCOMPARE(translator.translate("gsr::GsrInfoParser", "OpenGL/EGL initialization failed (exit code 22)."),
+             QStringLiteral("OpenGL/EGL başlatılamadı (çıkış kodu 22)."));
+    QCOMPARE(translator.translate("gsr::DbusControlAdaptor", "Session D-Bus is not connected."),
+             QStringLiteral("Oturum D-Bus bağlantısı kurulu değil."));
     QCOMPARE(translator.translate("gsr::RecorderController", "Success"),
              QStringLiteral("Başarılı"));
     QCOMPARE(translator.translate("gsr::PortalShortcuts", "Save full replay buffer"),

@@ -1,4 +1,5 @@
 #include "core/AppConfig.h"
+#include "desktop/DbusControlAdaptor.h"
 #include "ui/MainWindow.h"
 
 #include <QApplication>
@@ -23,6 +24,10 @@ int main(int argc, char *argv[]) {
         QStringLiteral("gsr-qt"),
         QIcon(QStringLiteral(":/icons/gsr-qt.svg"))));
     app.setQuitOnLastWindowClosed(false);
+
+    if (gsr::DbusControlAdaptor::activateExistingInstance()) {
+        return 0;
+    }
 
     const gsr::AppConfig startupCfg = gsr::AppConfig::load();
     const QString langCode = gsr::AppConfig::resolveLanguageCode(startupCfg.ui.language);

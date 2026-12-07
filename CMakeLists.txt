@@ -10,6 +10,7 @@ set(CMAKE_AUTORCC ON)
 find_package(Qt6 REQUIRED COMPONENTS Widgets Network DBus Svg Test LinguistTools)
 
 add_library(gsr_qt_core STATIC
+    src/core/FormatUtils.h
     src/core/GsrInfo.h
     src/core/GsrInfoParser.h
     src/core/GsrInfoParser.cpp
@@ -49,8 +50,14 @@ add_executable(gsr-qt
     src/main.cpp
     src/ui/TrayController.h
     src/ui/TrayController.cpp
+    src/ui/NormalRecordTab.h
+    src/ui/NormalRecordTab.cpp
+    src/ui/ReplayBufferTab.h
+    src/ui/ReplayBufferTab.cpp
     src/ui/AudioTracksTab.h
     src/ui/AudioTracksTab.cpp
+    src/ui/AdvancedTab.h
+    src/ui/AdvancedTab.cpp
     src/ui/MainWindow.h
     src/ui/MainWindow.cpp
     resources/resources.qrc
@@ -103,7 +110,6 @@ endfunction()
 
 gsr_add_unit_test(tst_gsr_info_parser tests/tst_gsr_info_parser.cpp)
 target_compile_definitions(tst_gsr_info_parser PRIVATE
-    GSR_SYSTEM_INFO_FILE="/home/yamanali/Projeler/antigravity/gsr-analiz/sistem-cli-info.txt"
     GSR_FIXTURE_INFO_FILE="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/sistem-cli-info.txt"
 )
 

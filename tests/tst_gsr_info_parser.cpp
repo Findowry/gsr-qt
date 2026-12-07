@@ -1,6 +1,8 @@
 #include "core/GsrInfoParser.h"
 
 #include <QFile>
+#include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QtTest>
 
 class TestGsrInfoParser : public QObject {
@@ -11,6 +13,7 @@ private slots:
     void parseX11AndUnknownSections();
     void parseAudioDevices();
     void parseApplicationAudioDeduplicatesCaseInsensitively();
+    void asyncQueryInfoReportsRealExitCodeAndStderr();
 };
 
 void TestGsrInfoParser::parseSystemSnapshot() {
@@ -18,15 +21,7 @@ void TestGsrInfoParser::parseSystemSnapshot() {
     QVERIFY2(fixtureFile.open(QIODevice::ReadOnly), "Failed to open fixture sistem-cli-info.txt");
     const QByteArray fixtureBytes = fixtureFile.readAll();
 
-    QByteArray infoBytes = fixtureBytes;
-    QFile sysFile(QStringLiteral(GSR_SYSTEM_INFO_FILE));
-    if (sysFile.open(QIODevice::ReadOnly)) {
-        const QByteArray sysBytes = sysFile.readAll();
-        QCOMPARE(sysBytes, fixtureBytes);
-        infoBytes = sysBytes;
-    }
-
-    const gsr::GsrCapabilities caps = gsr::GsrInfoParser::parseInfoOutput(QString::fromUtf8(infoBytes));
+    const gsr::GsrCapabilities caps = gsr::GsrInfoParser::parseInfoOutput(QString::fromUtf8(fixtureBytes));
 
     QCOMPARE(caps.displayServer, gsr::DisplayServer::Wayland);
     QCOMPARE(caps.displayServerName(), QStringLiteral("Wayland"));
@@ -150,6 +145,28 @@ void TestGsrInfoParser::parseApplicationAudioDeduplicatesCaseInsensitively() {
         QStringLiteral("Discord"),
         QStringLiteral("obs"),
     }));
+}
+
+void TestGsrInfoParser::asyncQueryInfoReportsRealExitCodeAndStderr() {
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString scriptPath = tempDir.filePath(QStringLiteral("mock_info_fail.sh"));
+
+    QFile script(scriptPath);
+    QVERIFY(script.open(QIODevice::WriteOnly));
+    script.write("#!/bin/sh\necho 'custom gpu error' >&2\nexit 17\n");
+    script.close();
+    QVERIFY(script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+
+    gsr::GsrInfoParser parser;
+    parser.setBinaryPath(scriptPath);
+
+    QSignalSpy failSpy(&parser, &gsr::GsrInfoParser::infoFailed);
+    parser.queryInfo();
+    QTRY_COMPARE(failSpy.count(), 1);
+    const QList<QVariant> args = failSpy.takeFirst();
+    QCOMPARE(args.at(0).toInt(), 17);
+    QCOMPARE(args.at(1).toString(), QStringLiteral("custom gpu error"));
 }
 
 QTEST_MAIN(TestGsrInfoParser)
