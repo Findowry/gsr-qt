@@ -740,8 +740,8 @@
         </message>
         <message>
             <location filename="../src/ui/MainWindow.cpp" line="305"/>
-            <source>GitHub Repository</source>
-            <translation>GitHub Deposu</translation>
+            <source>Repository</source>
+            <translation>Depo</translation>
         </message>
         <message>
             <location filename="../src/ui/MainWindow.cpp" line="310"/>
@@ -1057,8 +1057,8 @@
         </message>
         <message>
             <location filename="../src/ui/MainWindow.cpp" line="888"/>
-            <source>&lt;h3&gt;GSR Qt (gsr-qt)&lt;/h3&gt;&lt;p&gt;Version: &lt;b&gt;%1&lt;/b&gt;&lt;/p&gt;&lt;p&gt;Modern C++20 / Qt6 Widgets frontend for &lt;code&gt;gpu-screen-recorder&lt;/code&gt;.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Detected CLI Version:&lt;/b&gt; %2 (%3, %4)&lt;/p&gt;&lt;p&gt;&lt;b&gt;GitHub Repository:&lt;/b&gt; &lt;a href="%5"&gt;%5&lt;/a&gt;&lt;/p&gt;</source>
-            <translation>&lt;h3&gt;GSR Qt (gsr-qt)&lt;/h3&gt;&lt;p&gt;Sürüm: &lt;b&gt;%1&lt;/b&gt;&lt;/p&gt;&lt;p&gt;&lt;code&gt;gpu-screen-recorder&lt;/code&gt; için modern C++20 / Qt6 Widgets arayüzü.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Tespit Edilen CLI Sürümü:&lt;/b&gt; %2 (%3, %4)&lt;/p&gt;&lt;p&gt;&lt;b&gt;GitHub Deposu:&lt;/b&gt; &lt;a href="%5"&gt;%5&lt;/a&gt;&lt;/p&gt;</translation>
+            <source>&lt;h3&gt;GSR Qt (gsr-qt)&lt;/h3&gt;&lt;p&gt;Version: &lt;b&gt;%1&lt;/b&gt;&lt;/p&gt;&lt;p&gt;&lt;i&gt;The good old desktop window for GPU Screen Recorder.&lt;/i&gt;&lt;/p&gt;&lt;p&gt;Modern C++20 / Qt6 Widgets frontend for &lt;code&gt;gpu-screen-recorder&lt;/code&gt;.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Detected CLI Version:&lt;/b&gt; %2 (%3, %4)&lt;/p&gt;&lt;p&gt;&lt;b&gt;Repository:&lt;/b&gt; &lt;a href="%5"&gt;%5&lt;/a&gt;&lt;/p&gt;</source>
+            <translation>&lt;h3&gt;GSR Qt (gsr-qt)&lt;/h3&gt;&lt;p&gt;Sürüm: &lt;b&gt;%1&lt;/b&gt;&lt;/p&gt;&lt;p&gt;&lt;i&gt;The good old desktop window for GPU Screen Recorder.&lt;/i&gt;&lt;/p&gt;&lt;p&gt;&lt;code&gt;gpu-screen-recorder&lt;/code&gt; için modern C++20 / Qt6 Widgets arayüzü.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Tespit Edilen CLI Sürümü:&lt;/b&gt; %2 (%3, %4)&lt;/p&gt;&lt;p&gt;&lt;b&gt;Depo:&lt;/b&gt; &lt;a href="%5"&gt;%5&lt;/a&gt;&lt;/p&gt;</translation>
         </message>
         <message>
             <location filename="../src/ui/MainWindow.cpp" line="1030"/>

@@ -177,7 +177,8 @@ BuildResult CommandBuilder::build(const AppConfig &config,
             result.error = tr("Region capture requires valid WxH+X+Y geometry.");
             return result;
         }
-        args << QStringLiteral("-w") << geom;
+        args << QStringLiteral("-w") << QStringLiteral("region")
+             << QStringLiteral("-region") << geom;
     } else {
         args << QStringLiteral("-w") << target;
     }

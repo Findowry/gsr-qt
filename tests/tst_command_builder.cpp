@@ -126,7 +126,8 @@ void TestCommandBuilder::replayBufferWithFullAdvancedOptions() {
         QCOMPARE(res.arguments.at(idx + 1), expectedVal);
     };
 
-    expectFlag(QStringLiteral("-w"), QStringLiteral("1280x720+10+20"));
+    expectFlag(QStringLiteral("-w"), QStringLiteral("region"));
+    expectFlag(QStringLiteral("-region"), QStringLiteral("1280x720+10+20"));
     expectFlag(QStringLiteral("-s"), QStringLiteral("1920x1080"));
     expectFlag(QStringLiteral("-cursor"), QStringLiteral("no"));
     expectFlag(QStringLiteral("-c"), QStringLiteral("mpegts"));

@@ -303,7 +303,7 @@ void MainWindow::buildMenuBar() {
     m_langEnAction = addLangAction(QStringLiteral("English"), QStringLiteral("en"));
 
     auto *helpMenu = menuBar()->addMenu(tr("&Help"));
-    auto *repoAct = helpMenu->addAction(tr("GitHub Repository"));
+    auto *repoAct = helpMenu->addAction(tr("Repository"));
     connect(repoAct, &QAction::triggered, this, []() {
         QDesktopServices::openUrl(QUrl(QLatin1String(kGitHubRepoUrl)));
     });
@@ -890,9 +890,10 @@ void MainWindow::onShowAbout() {
     const QString text = tr(
         "<h3>GSR Qt (gsr-qt)</h3>"
         "<p>Version: <b>%1</b></p>"
+        "<p><i>The good old desktop window for GPU Screen Recorder.</i></p>"
         "<p>Modern C++20 / Qt6 Widgets frontend for <code>gpu-screen-recorder</code>.</p>"
         "<p><b>Detected CLI Version:</b> %2 (%3, %4)</p>"
-        "<p><b>GitHub Repository:</b> <a href=\"%5\">%5</a></p>")
+        "<p><b>Repository:</b> <a href=\"%5\">%5</a></p>")
         .arg(QCoreApplication::applicationVersion(),
              cliVer,
              m_caps.vendorDisplayName(),

@@ -1,61 +1,107 @@
-# GSR Qt (`gsr-qt`)
+<div align="center">
+  <img src="resources/icons/gsrqt-original.svg" alt="gsr-qt" width="150" />
+  <h1>gsr-qt</h1>
+  <p><strong><code>The good old desktop window for GPU Screen Recorder.</code></strong></p>
+  <p>A clean, modular C++20 / Qt6 Widgets desktop window for <a href="https://git.dec05eba.com/gpu-screen-recorder/about/"><code>gpu-screen-recorder</code></a> with full PipeWire multi-track audio, JSON IPC control, and first-class KDE Plasma 6 / Wayland integration.</p>
+</div>
 
-A native **C++20 / Qt6 Widgets** desktop frontend for [`gpu-screen-recorder`](https://git.dec05eba.com/gpu-screen-recorder/about/), built specifically for Linux desktop users (with first-class **KDE Plasma 6 / Wayland** integration).
+---
+## Screenshots
+![Recording tab with Breeze Dark](docs/screenshots/record.png)
+*Recording tab with Breeze Dark*
 
-![GSR Qt Main Window](docs/screenshot.png)
 
-## Why `gsr-qt`?
+<details>
+<summary>More screenshots (Replay buffer, Audio tracks, Advanced...)</summary>
 
-`gpu-screen-recorder` is one of the fastest low-overhead hardware screen recorders on Linux, but its official GUIs serve different use cases:
+![Replay buffer tab with Oxygen Dark](docs/screenshots/replay.png)
+*Replay buffer tab with Oxygen Dark*
 
-| Capability | `gpu-screen-recorder-gtk` (Deprecated) | `gpu-screen-recorder-ui` (Official Overlay) | **`gsr-qt` (This Project)** |
-| :--- | :---: | :---: | :---: |
-| Interface style | Legacy GTK3 window | Fullscreen ShadowPlay-style overlay | **Native Qt6 Widgets desktop window + QMenuBar** |
-| Process control | POSIX signals only | Internal daemon / overlay | **JSON Unix IPC socket (`-ipc`) with automatic POSIX signal fallback** |
-| PipeWire multi-track & app audio (`app:`, `app-inverse:`, `name:`) | Partial / legacy | Supported in overlay | **Full visual track builder (devices, apps, inverted apps, track names, `-ab`)** |
-| KDE Plasma 6 Global Shortcuts | X11-oriented | Overlay hotkey engine | **Dual safety: XDG `GlobalShortcuts` Portal (`BindShortcuts`) + `org.findowry.gsrqt` D-Bus** |
-| Live CLI inspection & logs | None | Hidden | **Horizontal-scrollable CLI preview + resizable split log drawer** |
-| Localization | Community / legacy | Overlay translations | **Built-in English & Turkish (`Türkçe`) via `Qt6::LinguistTools`** |
+![Advanced tab with my setup](docs/screenshots/advancedwithrice.png)
+*Advanced tab with my setup*
 
-## Key Features
+![Audio tracks tab](docs/screenshots/audio.png)
+*Audio tracks tab*
 
-- **Normal Recording**: Capture monitors, regions (`WxH+X+Y`), X11 windows, focused windows, V4L2 cameras, or Wayland XDG Desktop Portal sessions with scaling, cursor toggle, container selection, and date-organized folders.
-- **Replay Buffer & Parallel Recording**:
-  - Configurable duration (`-r`), RAM or disk storage (`-replay-storage`), and buffer reset on save (`-restart-replay-on-save`).
-  - One-click partial replay presets (**Full Buffer**, **10s**, **30s**, **1m**, **5m**, **10m**, **30m**, or custom duration) over `-ipc` with `SIGRTMIN+1..6` fallback.
-  - Optional parallel regular recording (`-ro`) while the replay buffer stays active.
-- **Multi-Track PipeWire Audio Routing**: Combine multiple hardware outputs/inputs and per-application PipeWire audio streams into separate tracks with custom titles (`name:`), inverted application capture (`app-inverse:`), codec (`-ac`), and bitrate (`-ab`) control.
-- **Advanced Encoding & Post-Processing**: Dynamically queries `gpu-screen-recorder --info` to expose available GPU/Vulkan/HDR codecs, YUV444 compatibility hints, bitrate modes (`auto`, `qp`, `vbr`, `cbr`), framerate modes (`vfr`, `cfr`, `content`), `-tune`, `-keyint`, `-low-power`, `-sc` post-recording scripts, `-p` plugins, FFmpeg option passthrough, and extra CLI flags.
-- **Resizable Live CLI Preview & Log Drawer**: Inspect the exact `gpu-screen-recorder` command line with horizontal scrolling (no line-wrap clutter) and freely adjust both the main vertical split and the inner CLI/Log split. Layout ratios and settings are persisted in `~/.config/gsr-qt/config.json`.
-- **System Tray & Native Menu Bar**: KDE Plasma 6 StatusNotifierItem (`QSystemTrayIcon`) integration with vector SVG status icons (`idle`, `recording`, `paused`), plus a standard `QMenuBar` supporting JSON config export/import and reset.
-- **Unified Desktop Identity**: Uses `org.findowry.gsrqt` across `data/org.findowry.gsrqt.desktop`, `QGuiApplication::setDesktopFileName`, and D-Bus (`/org/findowry/gsrqt`), while keeping the `gsr-qt` executable and icon theme name.
-- **English & Turkish Localization**: Switch between `System Default`, `Türkçe`, and `English` from `View -> Language / Dil` (automatically selects Turkish on `tr_*` locales).
+</details>
 
-## Dependencies
+---
 
-### Runtime
-- `gpu-screen-recorder` (v6.x recommended; tested against v6.2.1)
-- `qt6-base` (Widgets, Network, DBus)
-- `qt6-svg`
+## Design Philosophy
+**gsr-qt gives you full control over your theming.** No QSS, no QML, no restrictive theming and just pure QStyle. You should decide how apps should look on your device, not the developer. (also low ram usage thanks to that)
 
-### Build
-- `cmake` (>= 3.20)
-- `ninja`
-- `qt6-tools` (`Qt6::LinguistTools` / `lrelease`)
-- C++20 compiler (GCC or Clang)
+- **Native `QStyle` & `QPalette` (Zero-QSS):** Respects your system widget style, color scheme, fonts, and HiDPI scaling without fighting your desktop theme.
+- **Classic Desktop Window First:** Built as a traditional, responsive desktop window with a native `QMenuBar` (compatible with KDE Plasma global menus) and StatusNotifierItem system tray — not a fullscreen overlay.
+- **Transparent & Inspectable:** Every recording option maps directly to a live, shell-quoted `gpu-screen-recorder` command preview and real-time process log drawer.
+- **Hand-Crafted Vector Icons:** Ships with clean, skeuomorphic, `QtSvg`-compatible vector SVG icons for both the application icon and system tray states which I made (`idle`, `recording`, `paused`).
+
+---
+
+## Features
+
+- **Normal Record:** Capture monitors, regions (`-w region -region WxH+X+Y`), X11 windows, focused windows, V4L2 cameras, or Wayland XDG Desktop Portal sessions with resolution scaling, cursor toggle, container selection, pause/resume, and optional `YYYY-MM-DD` date subfolders.
+- **Replay Buffer & Parallel Recording:** Configurable buffer duration (`-r`), RAM or disk storage (`-replay-storage`), reset-on-save (`-restart-replay-on-save`), quick partial save presets (`Full`, `10s`, `30s`, `1m`, `5m`, `10m`, `30m`) plus custom N-second saves via `-ipc` (with `SIGRTMIN+1..6` fallback), and parallel regular recording (`-ro`).
+- **Multi-Track PipeWire Audio:** Build multiple independent audio tracks combining hardware sinks/microphones, per-application PipeWire streams (`app:`), inverted application capture (`app-inverse:`), custom track titles (`name:`), audio codecs (`-ac`), and bitrate (`-ab`).
+- **Advanced Encoding & Live CLI:** Dynamically queries `gpu-screen-recorder --info` for available GPU, Vulkan, HDR, and 10-bit codecs, live YUV444 compatibility hints, bitrate/framerate modes (`-bm`, `-fm`), `-tune`, `-keyint`, `-low-power`, `-sc` post-recording scripts, `-p` plugins, FFmpeg option passthrough, extra CLI arguments, and a resizable split CLI preview + log drawer.
+- **Desktop Integration:** Single-instance protection and remote automation via D-Bus (`org.findowry.gsrqt` at `/org/findowry/gsrqt`), native Wayland XDG `GlobalShortcuts` Portal (`BindShortcuts`), KDE Plasma 6 system tray with delayed-startup retry, JSON config export/import, and built-in English & Turkish (`Türkçe`) localization.
+
+---
+
+## Quick Comparison
+
+
+| Capability | Core CLI (`v6.2.1`) | Legacy `-gtk` (`v5.8.1`) | Official `-ui` (`v2.0.1`) | **`gsr-qt` (`v1.0.0`)** |
+| :--- | :---: | :---: | :---: | :---: |
+| Classic desktop window & native menu bar | — | ⚠️ | ❌ | ✅ |
+| Fullscreen in-game overlay, game auto-folders & LED indicator | — | ❌ | ✅ | ❌ |
+| Advanced Replay (`ram`/`disk`, reset-on-save, partial presets & `-ro`) | ✅ | ❌ | ✅ | ✅ |
+| JSON `-ipc` socket control & custom N-second partial replay | ✅ | ❌ | ❌ | ✅ |
+| Modern codecs (Vulkan / HDR / 10-bit), `yuv444` & `-low-power` | ✅ | ⚠️ | ✅ | ✅ |
+| Advanced CLI & FFmpeg flags (`-ab`, `-tune`, `-keyint`, `-sc`, `-ffmpeg-*`) | ✅ | ❌ | ❌ | ✅ |
+| Live CLI preview, process log & JSON config export/import | — | ❌ | ❌ | ✅ |
+| Global shortcuts: XDG Portal & public D-Bus API | — | ⚠️ | ❌ | ✅ |
+| Global shortcuts: Evdev hotkey daemon & gamepad | — | ❌ | ✅ | ❌ |
+| Interactive visual region selector (drag rectangle) | — | ❌ | ✅ | ❌ |
+| RTMP / RTMPS Livestreaming | ✅ | ✅ | ✅ | ❌ |
+| Screenshots & clipboard integration | — | ❌ | ✅ | ❌ |
+| Built-in video editor, trimmer & recording gallery | — | ❌ | ✅ | ❌ |
+| Multi-language localization | — | ⚠️ | ✅ | ⚠️ |
+
+*Livestreaming will be added later.*
+
+**For the full 40-parameter and feature-by-feature breakdown, see [`docs/COMPARISON.md`](docs/COMPARISON.md). I suggest looking into it—it lists everything.**
+
+---
+
+## Tested Environment
+
+- **Distribution:** Arch Linux
+- **Desktop Environment:** KDE Plasma 6 (Wayland)
+- **Tested Qt Styles / Themes:** Breeze, Oxygen, Kvantum
+
+---
 
 ## Installation
 
-### Arch Linux (`packaging/arch/PKGBUILD`)
+### Dependencies
 
-Build and install directly from the repository using `makepkg`:
+- **Runtime:** `gpu-screen-recorder` (`>= 6.0.0, suggested >= 6.2.1`), `qt6-base` (`>= 6.7`), `qt6-svg`
+- **Build:** `cmake` (>= 3.20), `ninja`, `qt6-tools`, C++20 compiler
+
+### Arch Linux (`packaging/arch/PKGBUILD`)
 
 ```bash
 cd packaging/arch
 makepkg -si
 ```
+If this doesn't work, try this after entering the packaging/arch directory:
+```bash
+BUILDDIR=/tmp/gsrqt-build makepkg -si
+```
+This app is currently not on AUR because I don't have an AUR account, and since they temporarily stopped account creation since June-July 2026, and still didn't open it due to attacks, I can't upload it to AUR. Yes, 2026 is nearly ending yet we are still waiting.
+### Build from Source (CMake + Ninja)
 
-### Generic CMake / Ninja Build
+gsr-qt requires core `gpu-screen-recorder` (`>= 6.0.0, suggested >= 6.2.1`), a C++20 compiler (like G++ or Clang++), CMake (`>= 3.20`), Ninja, and Qt 6 (`>= 6.7`). `Qt6::Widgets`, plus `qt6-svg` at runtime for the SVG icon; Qt `>= 6.7` is used for `qt6_add_lrelease(LRELEASE_TARGET gsr_lrelease TS_FILES ... QM_FILES_OUTPUT_VARIABLE ...)`
 
 ```bash
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -63,31 +109,40 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-Run locally:
-
-```bash
-./build/gsr-qt
-```
-
-Or install system-wide:
+Install system-wide:
 
 ```bash
 sudo cmake --install build --prefix /usr/local
 ```
 
-## Global Shortcuts & D-Bus Control (KDE Plasma 6)
-
-1. **Wayland (Recommended)**: Open **4. Advanced -> Global Shortcuts -> Configure System Shortcuts (BindShortcuts)** to bind shortcuts natively via KDE Plasma's XDG Desktop Portal dialog.
-2. **D-Bus Automation (Wayland & X11)**: Bind custom desktop shortcuts or scripts directly to `org.findowry.gsrqt` at `/org/findowry/gsrqt`:
+Or run directly from the build directory:
 
 ```bash
-qdbus6 org.findowry.gsrqt /org/findowry/gsrqt org.findowry.gsrqt.ToggleRecording
-qdbus6 org.findowry.gsrqt /org/findowry/gsrqt org.findowry.gsrqt.TogglePause
-qdbus6 org.findowry.gsrqt /org/findowry/gsrqt org.findowry.gsrqt.SaveReplay
-qdbus6 org.findowry.gsrqt /org/findowry/gsrqt org.findowry.gsrqt.SavePartialReplay 30
-qdbus6 org.findowry.gsrqt /org/findowry/gsrqt org.findowry.gsrqt.ToggleParallelRecording
+./build/gsr-qt
 ```
+
+---
+
+## AI-Assisted Development Notice
+
+This project's architecture, design constraints, feature roadmap, testing, and hand-crafted SVG icons were directed and curated by a human author, while the C++20 / Qt6 implementation was developed by LLM coding agents (Antigravity). All builds are verified under `-Wall -Wextra -Wpedantic` with automated `Qt6::Test` unit tests.
+
+---
+
+## Why Did I Start This Project?
+
+gpu-screen-recorder is probably the best ever recording software in linux. 
+> "This is the fastest screen recording tool for Linux."
+> — **dec05eba**, *GPU Screen Recorder's git, about page*
+
+i was actually using obs studio the whole time, even when way back while i was rocking a windows 11 (bad) or an x11 based distro(outdated). but in 2026, i started to use a 4k monitor with hybrid mode active on my laptop and the monitor was connected using HDMI (Which is also connected to my nvidia dgpu. yes igpu draws the screen and sends it to dgpu only for it to send back to the monitor) and pipewire bottlenecked sending the igpu's ui to monitor's screen to igpu and sending back to nvenc which caused extremely low fps' and stuttering in my desktop experience. but this was way better since it didn't need to ask pipewire and directly got the screen from KMS. now i'm in discrete mode, yet im still sticking to it because its not a heavy studio like obs and still blazing fast. But well here is the catch, i didnt like the new shadowplay ui, i just wanted a simple traditional screen recorder with a window. GTK version existed, but since it is now in deprecation, i just vibe-coded for a frontend. (i dont know how to code.. *yet*) specifically qt6 widgets because i use kvantum and kde. but hey, i drew the svg icons myself, isnt that a thing?? 
+
+---
 
 ## License
 
-This project is licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** — see the [LICENSE](LICENSE) file for full details.
+`gsr-qt` and SVG files (which I drew!) are licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)**. See the [LICENSE](LICENSE) file for the full license text.
+
+---
+
+## This project is not affiliated with the original gpu-screen-recorder project or dec05eba.
