@@ -8,6 +8,7 @@
 #include <QFrame>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QIcon>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -31,7 +32,7 @@ AdvancedTab::AdvancedTab(QWidget *parent)
     m_content = new QWidget(scroll);
     auto *root = new QVBoxLayout(m_content);
 
-    auto *encGroup = new QGroupBox(tr("Video Encoding & Color"), m_content);
+    auto *encGroup = new QGroupBox(tr("Video Encoding && Color"), m_content);
     auto *encForm = new QFormLayout(encGroup);
 
     m_videoCodecCombo = new QComboBox(encGroup);
@@ -122,13 +123,15 @@ AdvancedTab::AdvancedTab(QWidget *parent)
 
     root->addWidget(encGroup);
 
-    auto *extGroup = new QGroupBox(tr("Post-Processing Script, Plugins & FFmpeg Options"), m_content);
+    auto *extGroup = new QGroupBox(tr("Post-Processing Script, Plugins && FFmpeg Options"), m_content);
     auto *extForm = new QFormLayout(extGroup);
 
     auto *scRow = new QHBoxLayout;
     m_postScriptEdit = new QLineEdit(extGroup);
     m_postScriptEdit->setPlaceholderText(tr("Executable script path (-sc)"));
-    auto *scBrowseBtn = new QPushButton(tr("Browse..."), extGroup);
+    auto *scBrowseBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("folder-open")),
+                                        tr("Browse..."),
+                                        extGroup);
     scRow->addWidget(m_postScriptEdit, 1);
     scRow->addWidget(scBrowseBtn);
     extForm->addRow(tr("Post-Recording Script (-sc):"), scRow);
@@ -137,8 +140,12 @@ AdvancedTab::AdvancedTab(QWidget *parent)
     m_pluginsList = new QListWidget(extGroup);
     m_pluginsList->setMaximumHeight(90);
     auto *pluginBtns = new QHBoxLayout;
-    auto *addPluginBtn = new QPushButton(tr("Add Plugin (.so)"), extGroup);
-    auto *removePluginBtn = new QPushButton(tr("Remove Selected"), extGroup);
+    auto *addPluginBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("list-add")),
+                                         tr("Add Plugin (.so)"),
+                                         extGroup);
+    auto *removePluginBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("list-remove")),
+                                            tr("Remove Selected"),
+                                            extGroup);
     pluginBtns->addWidget(addPluginBtn);
     pluginBtns->addWidget(removePluginBtn);
     pluginBtns->addStretch();
@@ -165,7 +172,7 @@ AdvancedTab::AdvancedTab(QWidget *parent)
     root->addWidget(extGroup);
 
     auto *shortcutsGroup = new QGroupBox(
-        tr("Global Shortcuts (Dual Safety: D-Bus & XDG Portal)"),
+        tr("Global Shortcuts (Dual Safety: D-Bus && XDG Portal)"),
         m_content);
     auto *shortcutsLayout = new QFormLayout(shortcutsGroup);
 
@@ -178,20 +185,23 @@ AdvancedTab::AdvancedTab(QWidget *parent)
     shortcutsLayout->addRow(tr("Portal Status:"), m_portalStatusLabel);
 
     m_bindShortcutsBtn = new QPushButton(
-        tr("Configure System Shortcuts (BindShortcuts)"),
+        QIcon::fromTheme(QStringLiteral("configure-shortcuts")),
+        tr("Configure System Shortcuts"),
         shortcutsGroup);
     connect(m_bindShortcutsBtn, &QPushButton::clicked, this, &AdvancedTab::bindShortcutsRequested);
     shortcutsLayout->addRow(QString(), m_bindShortcutsBtn);
 
     root->addWidget(shortcutsGroup);
 
-    auto *uiGroup = new QGroupBox(tr("System Tray & Notifications"), m_content);
+    auto *uiGroup = new QGroupBox(tr("System Tray && Notifications"), m_content);
     auto *uiLayout = new QVBoxLayout(uiGroup);
+    m_autostartCheck = new QCheckBox(tr("Start minimized to system tray at login"), uiGroup);
     m_hideToTrayCheck = new QCheckBox(tr("Hide to system tray when window is closed"), uiGroup);
     m_hideOnStartCheck = new QCheckBox(tr("Hide window when recording/replay starts"), uiGroup);
     m_notifyStartCheck = new QCheckBox(tr("Show notification when recording starts"), uiGroup);
     m_notifyStopCheck = new QCheckBox(tr("Show notification when replay stops"), uiGroup);
     m_notifySavedCheck = new QCheckBox(tr("Show notification when video/replay is saved"), uiGroup);
+    uiLayout->addWidget(m_autostartCheck);
     uiLayout->addWidget(m_hideToTrayCheck);
     uiLayout->addWidget(m_hideOnStartCheck);
     uiLayout->addWidget(m_notifyStartCheck);
@@ -202,6 +212,8 @@ AdvancedTab::AdvancedTab(QWidget *parent)
 
     scroll->setWidget(m_content);
     outerLayout->addWidget(scroll);
+
+    connect(m_autostartCheck, &QCheckBox::toggled, this, &AdvancedTab::autostartToggled);
 
     connect(scBrowseBtn, &QPushButton::clicked, this, [this]() {
         const QString file = QFileDialog::getOpenFileName(
@@ -380,6 +392,11 @@ bool AdvancedTab::notifyOnStop() const {
 
 bool AdvancedTab::notifyOnSaved() const {
     return m_notifySavedCheck->isChecked();
+}
+
+void AdvancedTab::setAutostartChecked(bool enabled) {
+    const QSignalBlocker blocker(m_autostartCheck);
+    m_autostartCheck->setChecked(enabled);
 }
 
 void AdvancedTab::setSettingsEnabled(bool enabled) {

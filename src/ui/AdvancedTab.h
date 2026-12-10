@@ -34,6 +34,7 @@ public:
     [[nodiscard]] bool notifyOnStop() const;
     [[nodiscard]] bool notifyOnSaved() const;
 
+    void setAutostartChecked(bool enabled);
     void setSettingsEnabled(bool enabled);
     void setDbusStatusText(const QString &text);
     void setPortalStatusText(const QString &text);
@@ -43,6 +44,7 @@ public:
 signals:
     void configChanged();
     void bindShortcutsRequested();
+    void autostartToggled(bool enabled);
 
 private:
     GsrCapabilities m_caps;
@@ -73,6 +75,7 @@ private:
     QLineEdit *m_ffmpegAudioOptsEdit = nullptr;
     QLineEdit *m_extraArgsEdit = nullptr;
 
+    QCheckBox *m_autostartCheck = nullptr;
     QCheckBox *m_hideToTrayCheck = nullptr;
     QCheckBox *m_hideOnStartCheck = nullptr;
     QCheckBox *m_notifyStartCheck = nullptr;

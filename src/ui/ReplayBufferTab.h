@@ -32,6 +32,7 @@ public:
     void updateForState(RecorderController::State state, bool hasParallelDir, bool parallelActive);
     void setParallelRecordingActive(bool active);
     void setElapsedText(const QString &text);
+    void setRamEstimateText(const QString &text);
 
 signals:
     void configChanged();
@@ -45,6 +46,7 @@ private:
     QComboBox *m_containerCombo = nullptr;
     QSpinBox *m_bufferSecondsSpin = nullptr;
     QComboBox *m_storageCombo = nullptr;
+    QLabel *m_ramEstimateLabel = nullptr;
     QCheckBox *m_restartOnSaveCheck = nullptr;
     QCheckBox *m_dateFoldersCheck = nullptr;
     QLineEdit *m_parallelDirEdit = nullptr;

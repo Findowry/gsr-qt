@@ -7,6 +7,7 @@
 #include <QFormLayout>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QIcon>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
@@ -34,10 +35,12 @@ NormalRecordTab::NormalRecordTab(QWidget *parent)
 
     auto *dirRow = new QHBoxLayout;
     m_outputDirEdit = new QLineEdit(m_settingsGroup);
-    auto *browseBtn = new QPushButton(tr("Browse..."), m_settingsGroup);
+    auto *browseBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("folder-open")),
+                                      tr("Browse..."),
+                                      m_settingsGroup);
     dirRow->addWidget(m_outputDirEdit, 1);
     dirRow->addWidget(browseBtn);
-    form->addRow(tr("Output Directory:"), dirRow);
+    form->addRow(tr("Output Directory (-o):"), dirRow);
 
     m_containerCombo = new QComboBox(m_settingsGroup);
     form->addRow(tr("Container (-c):"), m_containerCombo);
@@ -50,9 +53,13 @@ NormalRecordTab::NormalRecordTab(QWidget *parent)
     root->addWidget(m_settingsGroup);
 
     auto *btnRow = new QHBoxLayout;
-    m_startStopBtn = new QPushButton(tr("Start Recording"), tab);
+    m_startStopBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("media-record")),
+                                     tr("Start Recording"),
+                                     tab);
     m_startStopBtn->setMinimumHeight(40);
-    m_pauseBtn = new QPushButton(tr("Pause"), tab);
+    m_pauseBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("media-playback-pause")),
+                                 tr("Pause"),
+                                 tab);
     m_pauseBtn->setMinimumHeight(40);
     m_pauseBtn->setEnabled(false);
     btnRow->addWidget(m_startStopBtn, 2);
@@ -131,14 +138,21 @@ void NormalRecordTab::updateForState(RecorderController::State state) {
     setSettingsEnabled(idle);
 
     if (idle) {
+        m_startStopBtn->setIcon(QIcon::fromTheme(QStringLiteral("media-record")));
         m_startStopBtn->setText(tr("Start Recording"));
         m_startStopBtn->setEnabled(true);
+        m_pauseBtn->setIcon(QIcon::fromTheme(QStringLiteral("media-playback-pause")));
         m_pauseBtn->setText(tr("Pause"));
         m_pauseBtn->setEnabled(false);
     } else if (recActive) {
+        const bool paused = (state == RecorderController::State::Paused);
+        m_startStopBtn->setIcon(QIcon::fromTheme(QStringLiteral("media-playback-stop")));
         m_startStopBtn->setText(tr("Stop Recording"));
         m_startStopBtn->setEnabled(true);
-        m_pauseBtn->setText(state == RecorderController::State::Paused ? tr("Resume") : tr("Pause"));
+        m_pauseBtn->setIcon(QIcon::fromTheme(paused
+            ? QStringLiteral("media-playback-start")
+            : QStringLiteral("media-playback-pause")));
+        m_pauseBtn->setText(paused ? tr("Resume") : tr("Pause"));
         m_pauseBtn->setEnabled(true);
     } else {
         m_startStopBtn->setEnabled(false);

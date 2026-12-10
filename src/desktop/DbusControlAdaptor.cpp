@@ -44,13 +44,17 @@ bool DbusControlAdaptor::registerService(QObject *owner,
     return true;
 }
 
-bool DbusControlAdaptor::activateExistingInstance(const QDBusConnection &bus) {
+bool DbusControlAdaptor::activateExistingInstance(bool showWindow, const QDBusConnection &bus) {
     if (!bus.isConnected())
         return false;
 
     QDBusConnectionInterface *iface = bus.interface();
     if (!iface || !iface->isServiceRegistered(QLatin1String(kServiceName))) {
         return false;
+    }
+
+    if (!showWindow) {
+        return true;
     }
 
     QDBusMessage msg = QDBusMessage::createMethodCall(

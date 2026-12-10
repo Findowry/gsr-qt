@@ -3,13 +3,15 @@
 #include "ui/MainWindow.h"
 
 #include <QApplication>
+#include <QCommandLineOption>
+#include <QCommandLineParser>
 #include <QIcon>
 #include <QLibraryInfo>
 #include <QLocale>
 #include <QTranslator>
 
 #ifndef GSR_QT_VERSION
-#define GSR_QT_VERSION "1.0.0"
+#define GSR_QT_VERSION "1.1.0"
 #endif
 
 int main(int argc, char *argv[]) {
@@ -24,10 +26,6 @@ int main(int argc, char *argv[]) {
         QStringLiteral("gsr-qt"),
         QIcon(QStringLiteral(":/icons/gsr-qt.svg"))));
     app.setQuitOnLastWindowClosed(false);
-
-    if (gsr::DbusControlAdaptor::activateExistingInstance()) {
-        return 0;
-    }
 
     const gsr::AppConfig startupCfg = gsr::AppConfig::load();
     const QString langCode = gsr::AppConfig::resolveLanguageCode(startupCfg.ui.language);
@@ -44,8 +42,28 @@ int main(int argc, char *argv[]) {
         }
     }
 
-    gsr::MainWindow window;
-    window.show();
+    QCommandLineParser parser;
+    parser.setApplicationDescription(QCoreApplication::translate(
+        "main", "The good old desktop window for GPU Screen Recorder."));
+    parser.addHelpOption();
+    parser.addVersionOption();
+
+    const QCommandLineOption minimizedOption(
+        QStringLiteral("minimized"),
+        QCoreApplication::translate("main", "Start minimized in the system tray without showing the main window."));
+    parser.addOption(minimizedOption);
+    parser.process(app);
+
+    const bool startMinimized = parser.isSet(minimizedOption);
+
+    if (gsr::DbusControlAdaptor::activateExistingInstance(!startMinimized)) {
+        return 0;
+    }
+
+    gsr::MainWindow window(startMinimized);
+    if (!startMinimized) {
+        window.show();
+    }
 
     return app.exec();
 }

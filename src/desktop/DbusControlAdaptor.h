@@ -21,7 +21,8 @@ public:
                                 const QDBusConnection &bus = QDBusConnection::sessionBus(),
                                 QString *errorOut = nullptr);
 
-    static bool activateExistingInstance(const QDBusConnection &bus = QDBusConnection::sessionBus());
+    static bool activateExistingInstance(bool showWindow = true,
+                                         const QDBusConnection &bus = QDBusConnection::sessionBus());
 
 public slots:
     void ShowWindow();

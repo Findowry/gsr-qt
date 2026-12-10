@@ -37,7 +37,7 @@ class MainWindow : public QMainWindow {
     Q_OBJECT
 
 public:
-    explicit MainWindow(QWidget *parent = nullptr);
+    explicit MainWindow(bool startMinimized = false, QWidget *parent = nullptr);
     ~MainWindow() override;
 
 protected:
@@ -68,8 +68,10 @@ private slots:
     void onPortalSessionReady(bool ok, const QString &error);
     void onPortalShortcutsUpdated(const QVector<gsr::PortalShortcutInfo> &shortcuts);
     void onPortalShortcutTriggered(const QString &shortcutId);
+    void onPortalConfigureFallback(const QString &reason);
     void onPortalError(const QString &error);
     void onBindShortcutsRequested();
+    void onAutostartToggled(bool enabled);
 
     void onOpenOutputFolder();
     void onExportConfig();
@@ -100,6 +102,7 @@ private:
     void populateCaptureTargets(const QString &preferredTarget);
     void populateContainers(const QString &preferredNormal, const QString &preferredReplay);
     void updateCaptureOptionVisibility();
+    void updateReplayRamEstimate(const AppConfig &cfg);
     void updateUiLockForState(RecorderController::State state);
     void appendLogLine(const QString &line);
 
@@ -114,6 +117,7 @@ private:
     bool m_explicitQuit = false;
     bool m_quitPending = false;
     bool m_suppressPreviewUpdate = false;
+    bool m_splitterApplied = false;
     bool m_dbusRegistered = false;
     QString m_dbusErrorMessage;
     double m_logSplitterRatio = 0.78;
@@ -154,6 +158,7 @@ private:
 
     // Bottom Preview & Logs
     QWidget *m_bottomLogPane = nullptr;
+    QPushButton *m_copyCliBtn = nullptr;
     QPlainTextEdit *m_cliPreviewEdit = nullptr;
     QPlainTextEdit *m_logView = nullptr;
 };

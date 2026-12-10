@@ -1,10 +1,13 @@
+#include "desktop/AutostartManager.h"
 #include "desktop/DbusControlAdaptor.h"
 #include "desktop/PortalShortcuts.h"
 
 #include <QDBusMetaType>
+#include <QFile>
 #include <QMetaClassInfo>
 #include <QMetaMethod>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QtTest>
 
 class TestPortalShortcuts : public QObject {
@@ -14,7 +17,9 @@ private slots:
     void dbusSignaturesMatchPortalSpec();
     void requestPathPredictionSanitizesSender();
     void bindEntriesAndExtractionRoundTrip();
+    void configureShortcutsEmitsFallbackWhenInactive();
     void dbusControlAdaptorExportsAndSignals();
+    void autostartDesktopFileRoundTrip();
 };
 
 void TestPortalShortcuts::dbusSignaturesMatchPortalSpec() {
@@ -61,6 +66,14 @@ void TestPortalShortcuts::bindEntriesAndExtractionRoundTrip() {
     QCOMPARE(infos[0].triggerDescription, QStringLiteral("Alt+1"));
 }
 
+void TestPortalShortcuts::configureShortcutsEmitsFallbackWhenInactive() {
+    gsr::PortalShortcuts portal;
+    QSignalSpy fallbackSpy(&portal, &gsr::PortalShortcuts::configureFallbackRequested);
+    portal.configureShortcuts();
+    QCOMPARE(fallbackSpy.count(), 1);
+    QVERIFY(!fallbackSpy.takeFirst().at(0).toString().isEmpty());
+}
+
 void TestPortalShortcuts::dbusControlAdaptorExportsAndSignals() {
     QCOMPARE(QByteArray(gsr::DbusControlAdaptor::kServiceName), QByteArray("org.findowry.gsrqt"));
     QCOMPARE(QByteArray(gsr::DbusControlAdaptor::kObjectPath), QByteArray("/org/findowry/gsrqt"));
@@ -102,6 +115,33 @@ void TestPortalShortcuts::dbusControlAdaptorExportsAndSignals() {
     QCOMPARE(savePartialSpy.takeFirst().at(0).toInt(), 30);
     QCOMPARE(togglePauseSpy.count(), 1);
     QCOMPARE(toggleParallelSpy.count(), 1);
+}
+
+void TestPortalShortcuts::autostartDesktopFileRoundTrip() {
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+
+    const QString cfgDir = tempDir.path();
+    QCOMPARE(gsr::AutostartManager::isEnabled(cfgDir), false);
+
+    QString err;
+    QVERIFY2(gsr::AutostartManager::setEnabled(true, &err, cfgDir), qPrintable(err));
+    QCOMPARE(gsr::AutostartManager::isEnabled(cfgDir), true);
+
+    const QString filePath = gsr::AutostartManager::autostartFilePath(cfgDir);
+    QVERIFY(filePath.endsWith(QStringLiteral("/autostart/org.findowry.gsrqt.desktop")));
+
+    QFile file(filePath);
+    QVERIFY(file.open(QIODevice::ReadOnly | QIODevice::Text));
+    const QString content = QString::fromUtf8(file.readAll());
+    QVERIFY(content.contains(QStringLiteral("Exec=gsr-qt --minimized")));
+    QVERIFY(content.contains(QStringLiteral("Icon=gsr-qt")));
+    QVERIFY(content.contains(QStringLiteral("X-GNOME-Autostart-enabled=true")));
+    file.close();
+
+    QVERIFY2(gsr::AutostartManager::setEnabled(false, &err, cfgDir), qPrintable(err));
+    QCOMPARE(gsr::AutostartManager::isEnabled(cfgDir), false);
+    QVERIFY(!QFile::exists(filePath));
 }
 
 QTEST_MAIN(TestPortalShortcuts)

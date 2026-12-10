@@ -75,17 +75,27 @@ void TestAssetsI18n::turkishTranslatorCoversAllContexts() {
              QStringLiteral("&Görünüm"));
     QCOMPARE(translator.translate("gsr::MainWindow", "&Help"),
              QStringLiteral("&Yardım"));
-    QCOMPARE(translator.translate("gsr::MainWindow", "1. Normal Recording"),
-             QStringLiteral("1. Normal Kayıt"));
+    QCOMPARE(translator.translate("gsr::MainWindow", "Normal Recording"),
+             QStringLiteral("Normal Kayıt"));
+    QCOMPARE(translator.translate("gsr::MainWindow", "Copy Command"),
+             QStringLiteral("Komutu Kopyala"));
 
     QCOMPARE(translator.translate("gsr::NormalRecordTab", "Start Recording"),
              QStringLiteral("Kaydı Başlat"));
     QCOMPARE(translator.translate("gsr::ReplayBufferTab", "Save Full Replay"),
              QStringLiteral("Tam Replay Kaydet"));
-    QCOMPARE(translator.translate("gsr::AdvancedTab", "Video Encoding & Color"),
+    QCOMPARE(translator.translate("gsr::AdvancedTab", "Video Encoding && Color"),
              QStringLiteral("Video Kodlama ve Renk"));
+    QCOMPARE(translator.translate("gsr::AdvancedTab", "Global Shortcuts (Dual Safety: D-Bus && XDG Portal)"),
+             QStringLiteral("Global Kısayollar (Çift Sigorta: D-Bus && XDG Portal)"));
+    QCOMPARE(translator.translate("gsr::AdvancedTab", "Configure System Shortcuts"),
+             QStringLiteral("Sistem Kısayollarını Yapılandır"));
+    QCOMPARE(translator.translate("gsr::AdvancedTab", "Start minimized to system tray at login"),
+             QStringLiteral("Oturum açıldığında sistem tepsisine küçültülmüş başlat"));
     QCOMPARE(translator.translate("gsr::AudioTracksTab", "General Audio Settings"),
              QStringLiteral("Genel Ses Ayarları"));
+    QCOMPARE(translator.translate("gsr::AudioTracksTab", "Track Title (name):"),
+             QStringLiteral("İz Başlığı (name):"));
     QCOMPARE(translator.translate("gsr::TrayController", "Hide Window"),
              QStringLiteral("Pencereyi Gizle"));
     QCOMPARE(translator.translate("gsr::CommandBuilder", "Capture target cannot be empty."),
@@ -94,6 +104,8 @@ void TestAssetsI18n::turkishTranslatorCoversAllContexts() {
              QStringLiteral("OpenGL/EGL başlatılamadı (çıkış kodu 22)."));
     QCOMPARE(translator.translate("gsr::DbusControlAdaptor", "Session D-Bus is not connected."),
              QStringLiteral("Oturum D-Bus bağlantısı kurulu değil."));
+    QCOMPARE(translator.translate("gsr::AutostartManager", "Failed to create autostart directory: %1"),
+             QStringLiteral("Otomatik başlatma dizini oluşturulamadı: %1"));
     QCOMPARE(translator.translate("gsr::RecorderController", "Success"),
              QStringLiteral("Başarılı"));
     QCOMPARE(translator.translate("gsr::PortalShortcuts", "Save full replay buffer"),

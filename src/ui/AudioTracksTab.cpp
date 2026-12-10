@@ -6,6 +6,7 @@
 #include <QFrame>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QIcon>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
@@ -41,8 +42,10 @@ AudioTracksTab::AudioTracksTab(QWidget *parent)
     topLayout->addLayout(formLayout, 1);
 
     auto *btnCol = new QVBoxLayout;
-    m_refreshBtn = new QPushButton(tr("Refresh Devices / Apps"), topGroup);
-    m_addTrackBtn = new QPushButton(tr("+ Add Audio Track"), topGroup);
+    m_refreshBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("view-refresh")),
+                                   tr("Refresh Devices / Apps"), topGroup);
+    m_addTrackBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("list-add")),
+                                    tr("Add Audio Track"), topGroup);
     btnCol->addWidget(m_refreshBtn);
     btnCol->addWidget(m_addTrackBtn);
     btnCol->addStretch();
@@ -153,12 +156,13 @@ void AudioTracksTab::addTrackCard(const AudioTrackConfig &trackConfig) {
     auto *cardLayout = new QVBoxLayout(card.groupBox);
 
     auto *headerLayout = new QHBoxLayout;
-    headerLayout->addWidget(new QLabel(tr("Track Title (name:):"), card.groupBox));
+    headerLayout->addWidget(new QLabel(tr("Track Title (name):"), card.groupBox));
     card.titleEdit = new QLineEdit(trackConfig.title, card.groupBox);
     card.titleEdit->setPlaceholderText(tr("Optional (e.g., Game, Microphone)"));
     headerLayout->addWidget(card.titleEdit, 1);
 
-    auto *removeTrackBtn = new QPushButton(tr("Remove Track"), card.groupBox);
+    auto *removeTrackBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("list-remove")),
+                                           tr("Remove Track"), card.groupBox);
     headerLayout->addWidget(removeTrackBtn);
     cardLayout->addLayout(headerLayout);
 
@@ -173,9 +177,12 @@ void AudioTracksTab::addTrackCard(const AudioTrackConfig &trackConfig) {
     cardLayout->addLayout(card.sourcesLayout);
 
     auto *addBtnsLayout = new QHBoxLayout;
-    auto *addDeviceBtn = new QPushButton(tr("+ Add Device"), card.groupBox);
-    card.addAppBtn = new QPushButton(tr("+ Add App Audio"), card.groupBox);
-    card.addCustomAppBtn = new QPushButton(tr("+ Custom App Name"), card.groupBox);
+    auto *addDeviceBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("list-add")),
+                                         tr("Add Device"), card.groupBox);
+    card.addAppBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("list-add")),
+                                     tr("Add App Audio"), card.groupBox);
+    card.addCustomAppBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("list-add")),
+                                           tr("Custom App Name"), card.groupBox);
     addBtnsLayout->addWidget(addDeviceBtn);
     addBtnsLayout->addWidget(card.addAppBtn);
     addBtnsLayout->addWidget(card.addCustomAppBtn);
@@ -272,7 +279,8 @@ void AudioTracksTab::addSourceRow(TrackCard &card, const AudioInputSource &sourc
         connect(row.edit, &QLineEdit::textChanged, this, &AudioTracksTab::configChanged);
     }
 
-    auto *removeBtn = new QPushButton(tr("Remove"), row.rowWidget);
+    auto *removeBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("list-remove")),
+                                      tr("Remove"), row.rowWidget);
     rowLayout->addWidget(removeBtn);
 
     card.sourcesLayout->addWidget(row.rowWidget);

@@ -9,6 +9,7 @@
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QIcon>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
@@ -37,7 +38,9 @@ ReplayBufferTab::ReplayBufferTab(QWidget *parent)
 
     auto *dirRow = new QHBoxLayout;
     m_outputDirEdit = new QLineEdit(m_settingsGroup);
-    auto *browseBtn = new QPushButton(tr("Browse..."), m_settingsGroup);
+    auto *browseBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("folder-open")),
+                                      tr("Browse..."),
+                                      m_settingsGroup);
     dirRow->addWidget(m_outputDirEdit, 1);
     dirRow->addWidget(browseBtn);
     form->addRow(tr("Replay Directory (-o):"), dirRow);
@@ -56,21 +59,29 @@ ReplayBufferTab::ReplayBufferTab(QWidget *parent)
     m_storageCombo->addItem(tr("Disk (For long buffers)"), QStringLiteral("disk"));
     form->addRow(tr("Storage (-replay-storage):"), m_storageCombo);
 
+    m_ramEstimateLabel = new QLabel(m_settingsGroup);
+    m_ramEstimateLabel->setWordWrap(true);
+    form->addRow(QString(), m_ramEstimateLabel);
+
     m_restartOnSaveCheck = new QCheckBox(
         tr("Reset replay buffer after saving (-restart-replay-on-save)"),
         m_settingsGroup);
     form->addRow(QString(), m_restartOnSaveCheck);
 
     m_dateFoldersCheck = new QCheckBox(
-        tr("Save replays in date subfolders (-df)"),
+        tr("Save replays in date subfolders (YYYY-MM-DD, -df)"),
         m_settingsGroup);
     form->addRow(QString(), m_dateFoldersCheck);
 
     auto *roRow = new QHBoxLayout;
     m_parallelDirEdit = new QLineEdit(m_settingsGroup);
     m_parallelDirEdit->setPlaceholderText(tr("Optional parallel recording directory (-ro)"));
-    auto *roBrowseBtn = new QPushButton(tr("Browse..."), m_settingsGroup);
-    auto *roClearBtn = new QPushButton(tr("Clear"), m_settingsGroup);
+    auto *roBrowseBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("folder-open")),
+                                        tr("Browse..."),
+                                        m_settingsGroup);
+    auto *roClearBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("edit-clear")),
+                                       tr("Clear"),
+                                       m_settingsGroup);
     roRow->addWidget(m_parallelDirEdit, 1);
     roRow->addWidget(roBrowseBtn);
     roRow->addWidget(roClearBtn);
@@ -79,12 +90,18 @@ ReplayBufferTab::ReplayBufferTab(QWidget *parent)
     root->addWidget(m_settingsGroup);
 
     auto *actionRow = new QHBoxLayout;
-    m_startStopBtn = new QPushButton(tr("Start Replay"), tab);
+    m_startStopBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("media-record")),
+                                     tr("Start Replay"),
+                                     tab);
     m_startStopBtn->setMinimumHeight(38);
-    m_saveFullBtn = new QPushButton(tr("Save Full Replay"), tab);
+    m_saveFullBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("document-save")),
+                                    tr("Save Full Replay"),
+                                    tab);
     m_saveFullBtn->setMinimumHeight(38);
     m_saveFullBtn->setEnabled(false);
-    m_parallelToggleBtn = new QPushButton(tr("Start Parallel Recording (-ro)"), tab);
+    m_parallelToggleBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("media-record")),
+                                          tr("Start Parallel Recording (-ro)"),
+                                          tab);
     m_parallelToggleBtn->setMinimumHeight(38);
     m_parallelToggleBtn->setEnabled(false);
     actionRow->addWidget(m_startStopBtn, 2);
@@ -103,7 +120,6 @@ ReplayBufferTab::ReplayBufferTab(QWidget *parent)
         int seconds;
     };
     const QuickReplayPreset quickPresets[] = {
-        {tr("Full Buffer"), 0},
         {tr("Last 10s"), 10},
         {tr("Last 30s"), 30},
         {tr("Last 1m"), 60},
@@ -122,7 +138,7 @@ ReplayBufferTab::ReplayBufferTab(QWidget *parent)
         });
         presetGrid->addWidget(btn, row, col);
         m_quickSaveButtons.append(btn);
-        if (++col == 4) {
+        if (++col == 3) {
             col = 0;
             ++row;
         }
@@ -135,7 +151,9 @@ ReplayBufferTab::ReplayBufferTab(QWidget *parent)
     m_partialSecondsSpin->setRange(1, 86400);
     m_partialSecondsSpin->setValue(30);
     m_partialSecondsSpin->setSuffix(tr(" sec"));
-    m_savePartialBtn = new QPushButton(tr("Save Last N Seconds"), quickGroup);
+    m_savePartialBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("document-save")),
+                                       tr("Save Last N Seconds"),
+                                       quickGroup);
     m_savePartialBtn->setEnabled(false);
     partialRow->addWidget(m_partialSecondsSpin);
     partialRow->addWidget(m_savePartialBtn, 1);
@@ -258,12 +276,14 @@ void ReplayBufferTab::updateForState(RecorderController::State state,
     };
 
     if (idle) {
+        m_startStopBtn->setIcon(QIcon::fromTheme(QStringLiteral("media-record")));
         m_startStopBtn->setText(tr("Start Replay"));
         m_startStopBtn->setEnabled(true);
         setReplaySaveEnabled(false);
-        m_parallelToggleBtn->setText(tr("Start Parallel Recording (-ro)"));
+        setParallelRecordingActive(false);
         m_parallelToggleBtn->setEnabled(false);
     } else if (replayActive) {
+        m_startStopBtn->setIcon(QIcon::fromTheme(QStringLiteral("media-playback-stop")));
         m_startStopBtn->setText(tr("Stop Replay"));
         m_startStopBtn->setEnabled(true);
         setReplaySaveEnabled(true);
@@ -277,6 +297,9 @@ void ReplayBufferTab::updateForState(RecorderController::State state,
 }
 
 void ReplayBufferTab::setParallelRecordingActive(bool active) {
+    m_parallelToggleBtn->setIcon(QIcon::fromTheme(active
+        ? QStringLiteral("media-playback-stop")
+        : QStringLiteral("media-record")));
     m_parallelToggleBtn->setText(active
         ? tr("Stop Parallel Recording (-ro)")
         : tr("Start Parallel Recording (-ro)"));
@@ -284,6 +307,10 @@ void ReplayBufferTab::setParallelRecordingActive(bool active) {
 
 void ReplayBufferTab::setElapsedText(const QString &text) {
     m_timerLabel->setText(text);
+}
+
+void ReplayBufferTab::setRamEstimateText(const QString &text) {
+    m_ramEstimateLabel->setText(text);
 }
 
 } // namespace gsr

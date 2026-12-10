@@ -18,7 +18,7 @@ private slots:
 
 void TestGsrInfoParser::parseSystemSnapshot() {
     QFile fixtureFile(QStringLiteral(GSR_FIXTURE_INFO_FILE));
-    QVERIFY2(fixtureFile.open(QIODevice::ReadOnly), "Failed to open fixture sistem-cli-info.txt");
+    QVERIFY2(fixtureFile.open(QIODevice::ReadOnly), "Failed to open fixture sample-gsr-info.txt");
     const QByteArray fixtureBytes = fixtureFile.readAll();
 
     const gsr::GsrCapabilities caps = gsr::GsrInfoParser::parseInfoOutput(QString::fromUtf8(fixtureBytes));

@@ -20,6 +20,7 @@ private slots:
     void warningsForFlacYuv444AndPortalHdr();
     void validationRejectsInvalidInputs();
     void formatUtilsShellQuotingAndDuration();
+    void replayRamUsageEstimation();
 };
 
 gsr::GsrCapabilities TestCommandBuilder::loadSampleCaps() {
@@ -319,6 +320,37 @@ void TestCommandBuilder::formatUtilsShellQuotingAndDuration() {
         gsr::formatShellCommand(QStringLiteral("gpu-screen-recorder"),
                                 {QStringLiteral("-o"), QStringLiteral("/tmp/My Videos/a.mkv")}),
         QStringLiteral("gpu-screen-recorder -o '/tmp/My Videos/a.mkv'"));
+}
+
+void TestCommandBuilder::replayRamUsageEstimation() {
+    const gsr::ReplayRamEstimate diskEst = gsr::estimateReplayRamUsage(
+        QStringLiteral("disk"), 60, QStringLiteral("cbr"), 15000,
+        QStringLiteral("very_high"), 1920, 1080, 60, 1, 128);
+    QCOMPARE(diskEst.usesDisk, true);
+    QCOMPARE(diskEst.exact, false);
+    QCOMPARE(diskEst.megabytes, 0.0);
+
+    const gsr::ReplayRamEstimate cbrEst = gsr::estimateReplayRamUsage(
+        QStringLiteral("ram"), 60, QStringLiteral("cbr"), 15000,
+        QStringLiteral("very_high"), 1920, 1080, 60, 1, 128);
+    QCOMPARE(cbrEst.usesDisk, false);
+    QCOMPARE(cbrEst.exact, true);
+    QVERIFY(qAbs(cbrEst.megabytes - (15000.0 * 60.0 / 8.0 / 1024.0)) < 0.01);
+
+    const gsr::ReplayRamEstimate qp1080 = gsr::estimateReplayRamUsage(
+        QStringLiteral("ram"), 60, QStringLiteral("qp"), 15000,
+        QStringLiteral("very_high"), 1920, 1080, 60, 1, 128);
+    const gsr::ReplayRamEstimate qp4k = gsr::estimateReplayRamUsage(
+        QStringLiteral("ram"), 60, QStringLiteral("qp"), 15000,
+        QStringLiteral("very_high"), 3840, 2160, 60, 1, 128);
+    QCOMPARE(qp1080.usesDisk, false);
+    QCOMPARE(qp1080.exact, false);
+    QVERIFY(qp1080.megabytes > 50.0);
+    QVERIFY(qp4k.megabytes > qp1080.megabytes * 3.5);
+
+    QCOMPARE(gsr::formatMegabytes(42.34), QStringLiteral("42.3 MB"));
+    QCOMPARE(gsr::formatMegabytes(256.4), QStringLiteral("256 MB"));
+    QCOMPARE(gsr::formatMegabytes(1536.0), QStringLiteral("1.50 GB"));
 }
 
 QTEST_MAIN(TestCommandBuilder)

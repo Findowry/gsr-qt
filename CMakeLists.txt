@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(gsr-qt VERSION 1.0.0 LANGUAGES CXX)
+project(gsr-qt VERSION 1.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -20,6 +20,8 @@ add_library(gsr_qt_core STATIC
     src/core/CommandBuilder.cpp
     src/core/RecorderController.h
     src/core/RecorderController.cpp
+    src/desktop/AutostartManager.h
+    src/desktop/AutostartManager.cpp
     src/desktop/DbusControlAdaptor.h
     src/desktop/DbusControlAdaptor.cpp
     src/desktop/PortalShortcuts.h
@@ -110,14 +112,14 @@ endfunction()
 
 gsr_add_unit_test(tst_gsr_info_parser tests/tst_gsr_info_parser.cpp)
 target_compile_definitions(tst_gsr_info_parser PRIVATE
-    GSR_FIXTURE_INFO_FILE="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/sistem-cli-info.txt"
+    GSR_FIXTURE_INFO_FILE="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/sample-gsr-info.txt"
 )
 
 gsr_add_unit_test(tst_app_config tests/tst_app_config.cpp)
 
 gsr_add_unit_test(tst_command_builder tests/tst_command_builder.cpp)
 target_compile_definitions(tst_command_builder PRIVATE
-    GSR_FIXTURE_INFO_FILE="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/sistem-cli-info.txt"
+    GSR_FIXTURE_INFO_FILE="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/sample-gsr-info.txt"
 )
 
 gsr_add_unit_test(tst_recorder_controller tests/tst_recorder_controller.cpp)

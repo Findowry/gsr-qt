@@ -40,10 +40,10 @@
 ## Features
 
 - **Normal Record:** Capture monitors, regions (`-w region -region WxH+X+Y`), X11 windows, focused windows, V4L2 cameras, or Wayland XDG Desktop Portal sessions with resolution scaling, cursor toggle, container selection, pause/resume, and optional `YYYY-MM-DD` date subfolders.
-- **Replay Buffer & Parallel Recording:** Configurable buffer duration (`-r`), RAM or disk storage (`-replay-storage`), reset-on-save (`-restart-replay-on-save`), quick partial save presets (`Full`, `10s`, `30s`, `1m`, `5m`, `10m`, `30m`) plus custom N-second saves via `-ipc` (with `SIGRTMIN+1..6` fallback), and parallel regular recording (`-ro`).
+- **Replay Buffer & Parallel Recording:** Configurable buffer duration (`-r`), RAM or disk storage (`-replay-storage`), reset-on-save (`-restart-replay-on-save`), quick partial save presets (`10s`, `30s`, `1m`, `5m`, `10m`, `30m`) plus custom N-second saves via `-ipc` (with `SIGRTMIN+1..6` fallback), and parallel regular recording (`-ro`). **It also shows you estimated RAM usage of the replay buffer.**
 - **Multi-Track PipeWire Audio:** Build multiple independent audio tracks combining hardware sinks/microphones, per-application PipeWire streams (`app:`), inverted application capture (`app-inverse:`), custom track titles (`name:`), audio codecs (`-ac`), and bitrate (`-ab`).
 - **Advanced Encoding & Live CLI:** Dynamically queries `gpu-screen-recorder --info` for available GPU, Vulkan, HDR, and 10-bit codecs, live YUV444 compatibility hints, bitrate/framerate modes (`-bm`, `-fm`), `-tune`, `-keyint`, `-low-power`, `-sc` post-recording scripts, `-p` plugins, FFmpeg option passthrough, extra CLI arguments, and a resizable split CLI preview + log drawer.
-- **Desktop Integration:** Single-instance protection and remote automation via D-Bus (`org.findowry.gsrqt` at `/org/findowry/gsrqt`), native Wayland XDG `GlobalShortcuts` Portal (`BindShortcuts`), KDE Plasma 6 system tray with delayed-startup retry, JSON config export/import, and built-in English & Turkish (`Türkçe`) localization.
+- **Desktop Integration:** Single-instance protection and remote automation via D-Bus (`org.findowry.gsrqt` at `/org/findowry/gsrqt`), native Wayland XDG `GlobalShortcuts` Portal (`ConfigureShortcuts`), KDE Plasma 6 system tray with delayed-startup retry and `--minimized` login autostart, JSON config export/import, and built-in English & Turkish (`Türkçe`) localization.
 
 ---
 
@@ -76,8 +76,11 @@
 ## Tested Environment
 
 - **Distribution:** Arch Linux
-- **Desktop Environment:** KDE Plasma 6 (Wayland)
+- **Desktop Environment:** KDE Plasma 6.8.4
 - **Tested Qt Styles / Themes:** Breeze, Oxygen, Kvantum
+- **Hardware (GPU):** NVIDIA GeForce RTX 4070 Laptop
+- **Screen:** HDMI 2.1 UHD and eDP QHD
+- **Drivers:** NVIDIA Open 620.x.x kernel driver with proprietary nvidia-utils userspace driver
 
 ---
 
@@ -102,6 +105,26 @@ This app is currently not on AUR because I don't have an AUR account, and since 
 ### Build from Source (CMake + Ninja)
 
 gsr-qt requires core `gpu-screen-recorder` (`>= 6.0.0, suggested >= 6.2.1`), a C++20 compiler (like G++ or Clang++), CMake (`>= 3.20`), Ninja, and Qt 6 (`>= 6.7`). `Qt6::Widgets`, plus `qt6-svg` at runtime for the SVG icon; Qt `>= 6.7` is used for `qt6_add_lrelease(LRELEASE_TARGET gsr_lrelease TS_FILES ... QM_FILES_OUTPUT_VARIABLE ...)`
+
+#### Installing Dependencies on Debian 13 (Trixie)
+```bash
+sudo apt update
+sudo apt install build-essential cmake ninja-build \
+  qt6-base-dev qt6-svg-dev qt6-svg-plugins \
+  qt6-tools-dev qt6-l10n-tools
+```
+> [!IMPORTANT]
+> The `gpu-screen-recorder` package is not available in the official Debian 13 (Trixie) repositories, and Debian Sid / Forky currently only ship the older `5.13.8` release (whereas `gsr-qt` requires `>= 6.0.0`).
+>
+> Since `gsr-qt` invokes a native `gpu-screen-recorder` binary on your `$PATH`, the sandboxed Flatpak version on Flathub won't work with gsr-qt; Debian users will need to build and install `gpu-screen-recorder` (`>= 6.0.0`) from upstream source or use an up-to-date `.deb` package.
+
+#### Installing Dependencies on Arch Linux
+```bash
+sudo pacman -S --needed base-devel cmake ninja qt6-base qt6-svg qt6-tools gpu-screen-recorder
+```
+
+#### Starting to Compile
+Start the compiling process after installing the dependencies. Dependencies may change on your distro.
 
 ```bash
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -145,4 +168,4 @@ i was actually using obs studio the whole time, even when way back while i was r
 
 ---
 
-## This project is not affiliated with the original gpu-screen-recorder project or dec05eba.
+*This project is not affiliated with the original gpu-screen-recorder project or dec05eba.*

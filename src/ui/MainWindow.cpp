@@ -7,12 +7,14 @@
 #include "TrayController.h"
 #include "core/FormatUtils.h"
 #include "core/GsrInfoParser.h"
+#include "desktop/AutostartManager.h"
 #include "desktop/DbusControlAdaptor.h"
 
 #include <QAction>
 #include <QActionGroup>
 #include <QApplication>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QCoreApplication>
@@ -35,11 +37,14 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QPlainTextEdit>
+#include <QProcess>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QScrollArea>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QSplitter>
+#include <QStandardPaths>
 #include <QStatusBar>
 #include <QTabWidget>
 #include <QTextOption>
@@ -58,7 +63,7 @@ constexpr int kGracefulQuitTimeoutMs = 12000;
 
 } // namespace
 
-MainWindow::MainWindow(QWidget *parent)
+MainWindow::MainWindow(bool startMinimized, QWidget *parent)
     : QMainWindow(parent)
     , m_infoParser(new GsrInfoParser(this))
     , m_recorder(new RecorderController(this))
@@ -115,10 +120,10 @@ MainWindow::MainWindow(QWidget *parent)
     m_audioTab = new AudioTracksTab(m_tabs);
     m_advancedTab = new AdvancedTab(m_tabs);
 
-    m_tabs->addTab(m_normalTab, tr("1. Normal Recording"));
-    m_tabs->addTab(m_replayTab, tr("2. Replay Buffer"));
-    m_tabs->addTab(m_audioTab, tr("3. Audio Tracks"));
-    m_tabs->addTab(m_advancedTab, tr("4. Advanced"));
+    m_tabs->addTab(m_normalTab, tr("Normal Recording"));
+    m_tabs->addTab(m_replayTab, tr("Replay Buffer"));
+    m_tabs->addTab(m_audioTab, tr("Audio Tracks"));
+    m_tabs->addTab(m_advancedTab, tr("Advanced"));
     topLayout->addWidget(m_tabs, 1);
 
     topScroll->setWidget(topPane);
@@ -134,6 +139,7 @@ MainWindow::MainWindow(QWidget *parent)
     statusBar()->showMessage(tr("Querying system capabilities..."));
 
     applyConfigToUi(m_config);
+    m_advancedTab->setAutostartChecked(AutostartManager::isEnabled());
     updateCaptureOptionVisibility();
     m_advancedTab->updateBitrateModeVisibility();
     m_advancedTab->updateYuv444Hint();
@@ -203,6 +209,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     connect(m_advancedTab, &AdvancedTab::configChanged, this, &MainWindow::updateLiveCliPreview);
     connect(m_advancedTab, &AdvancedTab::bindShortcutsRequested, this, &MainWindow::onBindShortcutsRequested);
+    connect(m_advancedTab, &AdvancedTab::autostartToggled, this, &MainWindow::onAutostartToggled);
 
     connect(m_recorder, &RecorderController::stateChanged, this, &MainWindow::onRecorderStateChanged);
     connect(m_recorder, &RecorderController::elapsedSecondsChanged, this, &MainWindow::onElapsedSecondsChanged);
@@ -241,15 +248,19 @@ MainWindow::MainWindow(QWidget *parent)
             this, &MainWindow::onPortalShortcutsUpdated);
     connect(m_portalShortcuts, &PortalShortcuts::shortcutTriggered,
             this, &MainWindow::onPortalShortcutTriggered);
+    connect(m_portalShortcuts, &PortalShortcuts::configureFallbackRequested,
+            this, &MainWindow::onPortalConfigureFallback);
     connect(m_portalShortcuts, &PortalShortcuts::portalError,
             this, &MainWindow::onPortalError);
 
     connect(m_tabs, &QTabWidget::currentChanged, this, &MainWindow::updateLiveCliPreview);
 
     m_tray->show();
-    m_tray->setWindowVisible(true);
+    m_tray->setWindowVisible(!startMinimized);
 
-    QTimer::singleShot(0, this, &MainWindow::applySplitterRatio);
+    if (!startMinimized) {
+        QTimer::singleShot(0, this, &MainWindow::applySplitterRatio);
+    }
     QTimer::singleShot(0, m_infoParser, &GsrInfoParser::queryAll);
 }
 
@@ -278,7 +289,7 @@ void MainWindow::buildMenuBar() {
     connect(m_resetConfigAction, &QAction::triggered, this, &MainWindow::onResetToDefaults);
 
     auto *viewMenu = menuBar()->addMenu(tr("&View"));
-    m_toggleLogPanelAction = viewMenu->addAction(tr("Show CLI Preview & Log Panel"));
+    m_toggleLogPanelAction = viewMenu->addAction(tr("Show CLI Preview && Log Panel"));
     m_toggleLogPanelAction->setCheckable(true);
     m_toggleLogPanelAction->setChecked(m_config.ui.showLogPanel);
     m_toggleLogPanelAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_L));
@@ -313,7 +324,7 @@ void MainWindow::buildMenuBar() {
 }
 
 QWidget *MainWindow::buildCaptureBar() {
-    m_captureGroup = new QGroupBox(tr("Capture Target & General Source"), this);
+    m_captureGroup = new QGroupBox(tr("Capture Target && General Source"), this);
     auto *layout = new QVBoxLayout(m_captureGroup);
     layout->setSpacing(6);
 
@@ -322,12 +333,13 @@ QWidget *MainWindow::buildCaptureBar() {
     m_targetCombo = new QComboBox(m_captureGroup);
     row1->addWidget(m_targetCombo, 1);
 
-    m_refreshInfoBtn = new QPushButton(tr("Refresh"), m_captureGroup);
+    m_refreshInfoBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("view-refresh")),
+                                       tr("Refresh"), m_captureGroup);
     row1->addWidget(m_refreshInfoBtn);
 
     m_systemBadgeLabel = new QLabel(tr("Detecting..."), m_captureGroup);
-    m_systemBadgeLabel->setStyleSheet(
-        QStringLiteral("QLabel { padding: 3px 8px; border-radius: 4px; background: palette(alternate-base); }"));
+    m_systemBadgeLabel->setFrameShape(QFrame::StyledPanel);
+    m_systemBadgeLabel->setMargin(3);
     row1->addWidget(m_systemBadgeLabel);
     layout->addLayout(row1);
 
@@ -385,11 +397,27 @@ QWidget *MainWindow::buildBottomLogArea() {
     layout->setContentsMargins(0, 2, 0, 0);
     layout->setSpacing(4);
 
+    auto *headerRow = new QHBoxLayout;
+    headerRow->setContentsMargins(0, 0, 0, 0);
     auto *headerLabel = new QLabel(tr("Live CLI Preview & Process Log"), m_bottomLogPane);
     QFont headerFont = headerLabel->font();
     headerFont.setBold(true);
     headerLabel->setFont(headerFont);
-    layout->addWidget(headerLabel);
+    headerRow->addWidget(headerLabel);
+    headerRow->addStretch();
+
+    m_copyCliBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("edit-copy")),
+                                   tr("Copy Command"), m_bottomLogPane);
+    connect(m_copyCliBtn, &QPushButton::clicked, this, [this]() {
+        if (!m_cliPreviewEdit)
+            return;
+        if (QClipboard *clipboard = QGuiApplication::clipboard()) {
+            clipboard->setText(m_cliPreviewEdit->toPlainText());
+            statusBar()->showMessage(tr("CLI command copied to clipboard."), 3000);
+        }
+    });
+    headerRow->addWidget(m_copyCliBtn);
+    layout->addLayout(headerRow);
 
     m_bottomInnerSplitter = new QSplitter(Qt::Vertical, m_bottomLogPane);
     m_bottomInnerSplitter->setChildrenCollapsible(false);
@@ -742,6 +770,29 @@ void MainWindow::onPortalShortcutTriggered(const QString &shortcutId) {
     }
 }
 
+void MainWindow::onPortalConfigureFallback(const QString &reason) {
+    appendLogLine(tr("Portal ConfigureShortcuts fallback: %1").arg(reason));
+
+    const QString kcmshell6 = QStandardPaths::findExecutable(QStringLiteral("kcmshell6"));
+    if (!kcmshell6.isEmpty() && QProcess::startDetached(kcmshell6, {QStringLiteral("kcm_keys")})) {
+        statusBar()->showMessage(tr("Opened KDE Shortcuts settings."), 4000);
+        return;
+    }
+
+    const QString systemSettings = QStandardPaths::findExecutable(QStringLiteral("systemsettings"));
+    if (!systemSettings.isEmpty() && QProcess::startDetached(systemSettings, {QStringLiteral("kcm_keys")})) {
+        statusBar()->showMessage(tr("Opened KDE Shortcuts settings."), 4000);
+        return;
+    }
+
+    QMessageBox::information(
+        this,
+        tr("Configure System Shortcuts"),
+        tr("Global shortcuts configuration dialog could not be opened automatically (%1).\n\n"
+           "You can edit GSR Qt shortcuts directly in your desktop environment's System Settings.")
+            .arg(reason));
+}
+
 void MainWindow::onPortalError(const QString &error) {
     m_advancedTab->setPortalStatusText(error);
     appendLogLine(tr("PortalShortcuts error: %1").arg(error));
@@ -749,7 +800,25 @@ void MainWindow::onPortalError(const QString &error) {
 }
 
 void MainWindow::onBindShortcutsRequested() {
-    m_portalShortcuts->bindShortcuts(PortalShortcuts::defaultShortcuts(), resolvePortalParentWindow());
+    m_portalShortcuts->openShortcutConfiguration(
+        PortalShortcuts::defaultShortcuts(),
+        resolvePortalParentWindow());
+}
+
+void MainWindow::onAutostartToggled(bool enabled) {
+    QString err;
+    if (!AutostartManager::setEnabled(enabled, &err)) {
+        m_advancedTab->setAutostartChecked(AutostartManager::isEnabled());
+        appendLogLine(tr("Autostart error: %1").arg(err));
+        QMessageBox::warning(this, tr("Autostart Error"), err);
+        return;
+    }
+
+    statusBar()->showMessage(
+        enabled
+            ? tr("Autostart enabled (minimized to system tray at login).")
+            : tr("Autostart disabled."),
+        4000);
 }
 
 void MainWindow::onOpenOutputFolder() {
@@ -906,6 +975,9 @@ void MainWindow::onShowAbout() {
 void MainWindow::onShowWindowRequested() {
     TrayController::bringWindowToFront(this);
     m_tray->setWindowVisible(true);
+    if (!m_splitterApplied) {
+        QTimer::singleShot(0, this, &MainWindow::applySplitterRatio);
+    }
 }
 
 void MainWindow::onToggleWindowRequested() {
@@ -1007,6 +1079,8 @@ void MainWindow::saveCurrentConfig() {
 void MainWindow::applySplitterRatio() {
     if (!m_mainSplitter || !m_bottomLogPane || !m_bottomLogPane->isVisible())
         return;
+
+    m_splitterApplied = true;
 
     const int total = qMax(190, m_mainSplitter->height());
     const int topHeight = qMax(110, qRound(static_cast<double>(total) * std::clamp(m_logSplitterRatio, 0.10, 0.95)));
@@ -1123,11 +1197,73 @@ void MainWindow::updateUiLockForState(RecorderController::State state) {
         m_recorder->isParallelRecordingActive());
 }
 
+void MainWindow::updateReplayRamEstimate(const AppConfig &cfg) {
+    if (!m_replayTab)
+        return;
+
+    int width = 1920;
+    int height = 1080;
+
+    if (cfg.capture.scaleResolution && cfg.capture.scaleWidth > 0 && cfg.capture.scaleHeight > 0) {
+        width = cfg.capture.scaleWidth;
+        height = cfg.capture.scaleHeight;
+    } else if (cfg.capture.target == QLatin1String("region")) {
+        static const QRegularExpression kRegionRe(QStringLiteral("^(\\d+)x(\\d+)\\+\\d+\\+\\d+$"));
+        const QRegularExpressionMatch m = kRegionRe.match(cfg.capture.regionGeometry.trimmed());
+        if (m.hasMatch()) {
+            width = m.captured(1).toInt();
+            height = m.captured(2).toInt();
+        }
+    } else {
+        for (const MonitorInfo &mon : m_caps.monitors) {
+            if (mon.name == cfg.capture.target && mon.width > 0 && mon.height > 0) {
+                width = mon.width;
+                height = mon.height;
+                break;
+            }
+        }
+    }
+
+    int activeTracks = 0;
+    for (const AudioTrackConfig &track : cfg.audio.tracks) {
+        if (!track.sources.isEmpty() || track.invertAppAudio) {
+            ++activeTracks;
+        }
+    }
+
+    const ReplayRamEstimate est = estimateReplayRamUsage(
+        cfg.replay.storage,
+        cfg.replay.bufferSeconds,
+        cfg.advanced.bitrateMode,
+        cfg.advanced.cbrBitrateKbps,
+        cfg.advanced.qualityPreset,
+        width,
+        height,
+        cfg.advanced.fps,
+        activeTracks,
+        cfg.audio.bitrateKbps);
+
+    if (est.usesDisk) {
+        m_replayTab->setRamEstimateText(tr("Estimated RAM usage: minimal (using Disk storage)"));
+    } else if (est.exact) {
+        m_replayTab->setRamEstimateText(
+            tr("Estimated RAM usage: %1 (CBR %2 kbps)")
+                .arg(formatMegabytes(est.megabytes))
+                .arg(cfg.advanced.cbrBitrateKbps));
+    } else {
+        m_replayTab->setRamEstimateText(
+            tr("Estimated RAM usage: ~%1 (varies with scene complexity)")
+                .arg(formatMegabytes(est.megabytes)));
+    }
+}
+
 void MainWindow::updateLiveCliPreview() {
     if (m_suppressPreviewUpdate || !m_cliPreviewEdit)
         return;
 
     const AppConfig cfg = collectConfigFromUi();
+    updateReplayRamEstimate(cfg);
+
     BuildOptions opts;
     opts.mode = (m_tabs->currentIndex() == 1) ? RecordingMode::Replay : RecordingMode::Normal;
     opts.ipcSocketPath = QStringLiteral("$XDG_RUNTIME_DIR/gsr-qt.sock");

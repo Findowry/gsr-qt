@@ -60,17 +60,22 @@ public:
 
     [[nodiscard]] bool isSessionActive() const;
     [[nodiscard]] QString sessionHandle() const;
+    [[nodiscard]] quint32 portalVersion() const;
+    [[nodiscard]] bool hasBoundShortcuts() const;
     void setInitTimeoutMsForTesting(int timeoutMs);
 
     void initialize();
     void listShortcuts();
     void bindShortcuts(const QVector<PortalBindSpec> &specs, const QString &parentWindow = {});
+    void configureShortcuts(const QString &parentWindow = {});
+    void openShortcutConfiguration(const QVector<PortalBindSpec> &specs, const QString &parentWindow = {});
     void deinit();
 
 signals:
     void sessionReady(bool ok, const QString &error);
     void shortcutsUpdated(const QVector<gsr::PortalShortcutInfo> &shortcuts);
     void shortcutTriggered(const QString &shortcutId);
+    void configureFallbackRequested(const QString &reason);
     void portalError(const QString &error);
 
 private slots:
@@ -88,6 +93,7 @@ private slots:
 private:
     [[nodiscard]] QString generateHandleToken();
     [[nodiscard]] QString generateSessionToken() const;
+    void queryPortalVersion();
     bool connectRequestResponse(const QString &requestPath, const char *slotName);
     void disconnectRequestResponse(const QString &requestPath, const char *slotName);
     bool subscribePortalSignals();
@@ -102,15 +108,19 @@ private:
     bool m_initializing = false;
     bool m_sessionActive = false;
     bool m_portalSignalsSubscribed = false;
+    bool m_shortcutsListed = false;
+    bool m_autoBindAttempted = false;
+    quint32 m_portalVersion = 0;
     QString m_sessionHandle;
+    QVector<PortalShortcutInfo> m_boundShortcuts;
 
     QString m_createSessionRequestPath;
     QString m_listShortcutsRequestPath;
     QString m_bindShortcutsRequestPath;
 
-    bool m_hasPendingBind = false;
-    QVector<PortalBindSpec> m_pendingBindSpecs;
-    QString m_pendingBindParentWindow;
+    bool m_hasPendingConfigure = false;
+    QVector<PortalBindSpec> m_pendingConfigureSpecs;
+    QString m_pendingConfigureParentWindow;
 };
 
 } // namespace gsr
