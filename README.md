@@ -50,7 +50,7 @@
 ## Quick Comparison
 
 
-| Capability | Core CLI (`v6.2.1`) | Legacy `-gtk` (`v5.8.1`) | Official `-ui` (`v2.0.1`) | **`gsr-qt` (`v1.0.0`)** |
+| Capability | Core CLI (`v6.2.1`) | Legacy `-gtk` (`v5.8.1`) | Official `-ui` (`v2.0.1`) | **`gsr-qt` (`v1.1.0`)** |
 | :--- | :---: | :---: | :---: | :---: |
 | Classic desktop window & native menu bar | — | ⚠️ | ❌ | ✅ |
 | Fullscreen in-game overlay, game auto-folders & LED indicator | — | ❌ | ✅ | ❌ |
