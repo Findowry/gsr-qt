@@ -523,77 +523,82 @@
     <context>
         <name>gsr::CommandBuilder</name>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/CommandBuilder.cpp" line="84" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/CommandBuilder.cpp" line="176" />
             <source>Extra CLI arguments contain an unclosed quote or trailing escape.</source>
             <translation>Ek CLI argümanlarında kapatılmamış tırnak veya sonda kaçış karakteri var.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/CommandBuilder.cpp" line="93" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/CommandBuilder.cpp" line="185" />
             <source>Extra CLI arguments cannot override managed flag '%1'.</source>
             <translation>Ek CLI argümanları yönetilen '%1' bayrağını geçersiz kılamaz.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/CommandBuilder.cpp" line="168" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/CommandBuilder.cpp" line="260" />
             <source>Capture target cannot be empty.</source>
             <translation>Yakalama hedefi boş olamaz.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/CommandBuilder.cpp" line="177" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/CommandBuilder.cpp" line="269" />
             <source>Region capture requires valid WxH+X+Y geometry.</source>
             <translation>Bölge yakalama için geçerli WxH+X+Y geometrisi gereklidir.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/CommandBuilder.cpp" line="188" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/CommandBuilder.cpp" line="280" />
             <source>Video resolution dimensions must be greater than zero.</source>
             <translation>Video çözünürlük boyutları sıfırdan büyük olmalıdır.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/CommandBuilder.cpp" line="204" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/CommandBuilder.cpp" line="296" />
             <source>Portal session token path must be a file path, not a directory.</source>
             <translation>Portal oturum belirteç yolu bir dizin değil, dosya yolu olmalıdır.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/CommandBuilder.cpp" line="227" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/CommandBuilder.cpp" line="319" />
             <source>Desktop portal capture does not support HDR; gpu-screen-recorder will downgrade to SDR.</source>
             <translation>Masaüstü portal yakalama HDR desteklemiyor; gpu-screen-recorder SDR moduna düşecek.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/CommandBuilder.cpp" line="238" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/CommandBuilder.cpp" line="326" />
+            <source>Unsupported or invalid container format: '%1'.</source>
+            <translation>Desteklenmeyen veya geçersiz kapsayıcı biçimi: '%1'.</translation>
+        </message>
+        <message>
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/CommandBuilder.cpp" line="334" />
             <source>Container '%1' is incompatible with %2; switching container to webm.</source>
             <translation>'%1' kapsayıcısı %2 ile uyumsuz; kapsayıcı webm olarak değiştiriliyor.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/CommandBuilder.cpp" line="251" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/CommandBuilder.cpp" line="347" />
             <source>Recording output directory cannot be empty.</source>
             <translation>Kayıt çıktı dizini boş olamaz.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/CommandBuilder.cpp" line="272" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/CommandBuilder.cpp" line="368" />
             <source>Replay output directory cannot be empty.</source>
             <translation>Replay çıktı dizini boş olamaz.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/CommandBuilder.cpp" line="347" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/CommandBuilder.cpp" line="443" />
             <source>Video codec '%1' does not report YUV444 support; gpu-screen-recorder may fall back to yuv420.</source>
             <translation>'%1' video kodeki YUV444 desteği bildirmiyor; gpu-screen-recorder yuv420'ye düşebilir.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/CommandBuilder.cpp" line="369" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/CommandBuilder.cpp" line="465" />
             <source>gpu-screen-recorder v6.2.1 temporarily overrides -ac flac to opus.</source>
             <translation>gpu-screen-recorder v6.2.1 şu an -ac flac seçeneğini geçici olarak opus ile değiştiriyor.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/CommandBuilder.cpp" line="391" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/CommandBuilder.cpp" line="487" />
             <source>Post-recording script does not exist: %1</source>
             <translation>Kayıt sonrası betik bulunamadı: %1</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/CommandBuilder.cpp" line="395" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/CommandBuilder.cpp" line="491" />
             <source>Post-recording script is not executable (+x): %1</source>
             <translation>Kayıt sonrası betik çalıştırılabilir değil (+x): %1</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/CommandBuilder.cpp" line="420" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/CommandBuilder.cpp" line="516" />
             <source>IPC socket path exceeds 106 bytes (%1).</source>
             <translation>IPC soket yolu 106 baytı aşıyor (%1).</translation>
         </message>
@@ -624,39 +629,54 @@
     <context>
         <name>gsr::GsrInfoParser</name>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/GsrInfoParser.cpp" line="133" />
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/GsrInfoParser.cpp" line="181" />
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/GsrInfoParser.cpp" line="218" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/GsrInfoParser.cpp" line="175" />
+            <source>gpu-screen-recorder --info timed out.</source>
+            <translation>gpu-screen-recorder --info zaman aşımına uğradı.</translation>
+        </message>
+        <message>
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/GsrInfoParser.cpp" line="182" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/GsrInfoParser.cpp" line="243" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/GsrInfoParser.cpp" line="293" />
             <source>Failed to execute '%1': %2</source>
             <translation>'%1' çalıştırılamadı: %2</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/GsrInfoParser.cpp" line="151" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/GsrInfoParser.cpp" line="201" />
             <source>gpu-screen-recorder --info crashed unexpectedly (exit code %1).</source>
             <translation>gpu-screen-recorder --info beklenmedik şekilde çöktü (çıkış kodu %1).</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/GsrInfoParser.cpp" line="154" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/GsrInfoParser.cpp" line="204" />
             <source>OpenGL/EGL initialization failed (exit code 22).</source>
             <translation>OpenGL/EGL başlatılamadı (çıkış kodu 22).</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/GsrInfoParser.cpp" line="156" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/GsrInfoParser.cpp" line="206" />
             <source>Video codec query failed (exit code 11).</source>
             <translation>Video kodek sorgusu başarısız oldu (çıkış kodu 11).</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/GsrInfoParser.cpp" line="159" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/GsrInfoParser.cpp" line="209" />
             <source>gpu-screen-recorder --info exited with code %1.</source>
             <translation>gpu-screen-recorder --info %1 koduyla sonlandı.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/GsrInfoParser.cpp" line="197" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/GsrInfoParser.cpp" line="236" />
+            <source>gpu-screen-recorder --list-audio-devices timed out.</source>
+            <translation>gpu-screen-recorder --list-audio-devices zaman aşımına uğradı.</translation>
+        </message>
+        <message>
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/GsrInfoParser.cpp" line="260" />
             <source>gpu-screen-recorder --list-audio-devices exited with code %1.</source>
             <translation>gpu-screen-recorder --list-audio-devices %1 koduyla sonlandı.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/GsrInfoParser.cpp" line="234" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/GsrInfoParser.cpp" line="286" />
+            <source>gpu-screen-recorder --list-application-audio timed out.</source>
+            <translation>gpu-screen-recorder --list-application-audio zaman aşımına uğradı.</translation>
+        </message>
+        <message>
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/GsrInfoParser.cpp" line="310" />
             <source>gpu-screen-recorder --list-application-audio exited with code %1.</source>
             <translation>gpu-screen-recorder --list-application-audio %1 koduyla sonlandı.</translation>
         </message>
@@ -665,19 +685,22 @@
         <name>gsr::MainWindow</name>
         <message>
             <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="73" />
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="571" />
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="599" />
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="668" />
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="682" />
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="692" />
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="698" />
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="701" />
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="727" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="572" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="600" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="669" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="683" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="693" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="699" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="702" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="732" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="734" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="737" />
             <source>GSR Qt</source>
             <translation>GSR Qt</translation>
         </message>
         <message>
             <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="139" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="1325" />
             <source>Querying system capabilities...</source>
             <translation>Sistem yetenekleri sorgulanıyor...</translation>
         </message>
@@ -753,7 +776,7 @@
         </message>
         <message>
             <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="322" />
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="972" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="1012" />
             <source>About GSR Qt</source>
             <translation>GSR Qt Hakkında</translation>
         </message>
@@ -853,170 +876,170 @@
             <translation>Çıkmadan önce aktif kayıt sonlandırılıyor...</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="531" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="532" />
             <source>X11 session detected. For global shortcuts, bind org.findowry.gsrqt D-Bus methods via KDE Custom Shortcuts.</source>
             <translation>X11 oturumu algılandı. Global kısayollar için KDE Özel Kısayollar üzerinden org.findowry.gsrqt D-Bus metodlarını kullanabilirsiniz.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="535" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="536" />
             <source>Ready (%1, %2)</source>
             <translation>Hazır (%1, %2)</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="539" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="540" />
             <source>CLI Error (%1)</source>
             <translation>CLI Hatası (%1)</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="540" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="541" />
             <source>Info error (%1): %2</source>
             <translation>Bilgi hatası (%1): %2</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="571" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="572" />
             <source>Recording started.</source>
             <translation>Kayıt başlatıldı.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="599" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="600" />
             <source>Replay buffer started.</source>
             <translation>Replay buffer başlatıldı.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="633" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="634" />
             <source>Idle</source>
             <translation>Boşta</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="636" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="637" />
             <source>Starting...</source>
             <translation>Başlatılıyor...</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="639" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="640" />
             <source>Recording in progress</source>
             <translation>Kayıt devam ediyor</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="642" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="643" />
             <source>Recording paused</source>
             <translation>Kayıt duraklatıldı</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="645" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="646" />
             <source>Replay buffer active</source>
             <translation>Replay arabelleği aktif</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="648" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="649" />
             <source>Stopping and finalizing output...</source>
             <translation>Durduruluyor ve dosya sonlandırılıyor...</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="665" />
             <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="666" />
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="668" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="667" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="669" />
             <source>Replay saved: %1</source>
             <translation>Replay kaydedildi: %1</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="675" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="676" />
             <source>Parallel recording started (-ro).</source>
             <translation>Paralel kayıt başlatıldı (-ro).</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="676" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="677" />
             <source>Parallel recording in progress (-ro)</source>
             <translation>Replay içi paralel kayıt devam ediyor (-ro)</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="678" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="679" />
             <source>Parallel recording saved: %1</source>
             <translation>Paralel kayıt kaydedildi: %1</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="696" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="697" />
             <source>Recording saved.</source>
             <translation>Kayıt kaydedildi.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="697" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="698" />
             <source>Recording saved: %1</source>
             <translation>Kayıt kaydedildi: %1</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="701" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="702" />
             <source>Replay buffer stopped.</source>
             <translation>Replay arabelleği durduruldu.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="713" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="714" />
             <source>IPC status: gpu-screen-recorder is running (%1)</source>
             <translation>IPC durumu: gpu-screen-recorder çalışıyor (%1)</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="714" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="715" />
             <source>IPC status: no active socket responding.</source>
             <translation>IPC durumu: aktif soket yanıt vermiyor.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="724" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="725" />
             <source>ERROR: %1</source>
             <translation>HATA: %1</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="733" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="744" />
             <source>Portal session open; querying bound shortcuts...</source>
             <translation>Portal oturumu açık; tanımlı kısayollar sorgulanıyor...</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="735" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="746" />
             <source>Portal unavailable: %1</source>
             <translation>Portal kullanılamıyor: %1</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="736" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="747" />
             <source>PortalShortcuts: %1</source>
             <translation>PortalShortcuts: %1</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="743" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="754" />
             <source>Portal session active. No shortcuts bound yet; click 'Configure System Shortcuts'.</source>
             <translation>Portal oturumu aktif. Henüz atanmış kısayol yok; 'Sistem Kısayollarını Yapılandır' butonunu kullanın.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="750" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="761" />
             <source>Unassigned</source>
             <translation>Atanmamış</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="755" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="766" />
             <source>Active portal shortcuts: %1</source>
             <translation>Aktif portal kısayolları: %1</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="759" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="770" />
             <source>Portal shortcut triggered: %1</source>
             <translation>Portal kısayolu tetiklendi: %1</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="774" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="785" />
             <source>Portal ConfigureShortcuts fallback: %1</source>
             <translation>Portal ConfigureShortcuts yedeği: %1</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="778" />
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="784" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="789" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="795" />
             <source>Opened KDE Shortcuts settings.</source>
             <translation>KDE Kısayollar ayarları açıldı.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="790" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="801" />
             <source>Configure System Shortcuts</source>
             <translation>Sistem Kısayollarını Yapılandır</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="791" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="802" />
             <source>Global shortcuts configuration dialog could not be opened automatically (%1).
 
 You can edit GSR Qt shortcuts directly in your desktop environment's System Settings.</source>
@@ -1025,182 +1048,224 @@ You can edit GSR Qt shortcuts directly in your desktop environment's System Sett
 GSR Qt kısayollarınızı masaüstü ortamınızın Sistem Ayarları üzerinden doğrudan düzenleyebilirsiniz.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="798" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="809" />
             <source>PortalShortcuts error: %1</source>
             <translation>PortalShortcuts hatası: %1</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="812" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="823" />
             <source>Autostart error: %1</source>
             <translation>Otomatik başlatma hatası: %1</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="813" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="824" />
             <source>Autostart Error</source>
             <translation>Otomatik Başlatma Hatası</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="819" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="830" />
             <source>Autostart enabled (minimized to system tray at login).</source>
             <translation>Otomatik başlatma etkinleştirildi (oturum açıldığında sistem tepsisine küçültülmüş).</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="820" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="831" />
             <source>Autostart disabled.</source>
             <translation>Otomatik başlatma devre dışı bırakıldı.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="833" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="844" />
             <source>Could not open folder: %1</source>
             <translation>Klasör açılamadı: %1</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="840" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="851" />
             <source>Export Settings</source>
             <translation>Ayarları Dışa Aktar</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="842" />
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="866" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="853" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="877" />
             <source>JSON Files (*.json);;All Files (*)</source>
             <translation>JSON Dosyaları (*.json);;Tümü (*)</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="849" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="860" />
             <source>Export Error</source>
             <translation>Dışa Aktarma Hatası</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="852" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="863" />
             <source>Settings exported to: %1</source>
             <translation>Ayarlar dışa aktarıldı: %1</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="857" />
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="864" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="868" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="875" />
             <source>Import Settings</source>
             <translation>Ayarları İçe Aktar</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="858" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="869" />
             <source>Settings cannot be imported while recording or replay is active.</source>
             <translation>Kayıt veya replay aktifken ayarlar içe aktarılamaz.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="872" />
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="880" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="883" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="891" />
             <source>Import Error</source>
             <translation>İçe Aktarma Hatası</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="873" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="884" />
             <source>Could not open file: %1</source>
             <translation>Dosya açılamadı: %1</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="881" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="892" />
             <source>Invalid JSON file: %1</source>
             <translation>Geçersiz JSON dosyası: %1</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="896" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="899" />
+            <source>• Post-recording script (-sc): %1</source>
+            <translation>• Kayıt sonrası betik (-sc): %1</translation>
+        </message>
+        <message>
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="903" />
+            <source>• Plugins (-p): %1</source>
+            <translation>• Eklentiler (-p): %1</translation>
+        </message>
+        <message>
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="907" />
+            <source>• Extra CLI arguments: %1</source>
+            <translation>• Ek CLI argümanları: %1</translation>
+        </message>
+        <message>
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="913" />
+            <source>Confirm Imported Settings</source>
+            <translation>İçe Aktarılan Ayarları Onayla</translation>
+        </message>
+        <message>
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="914" />
+            <source>This configuration file contains executable or custom command options:
+
+%1
+
+Only import files from sources you trust. Continue importing?</source>
+            <translation>Bu yapılandırma dosyası çalıştırılabilir veya özel komut seçenekleri içeriyor:
+
+%1
+
+Yalnızca güvendiğiniz kaynaklardan gelen dosyaları içe aktarın. İçe aktarmaya devam edilsin mi?</translation>
+        </message>
+        <message>
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="920" />
+            <source>Settings import canceled.</source>
+            <translation>Ayar içe aktarma iptal edildi.</translation>
+        </message>
+        <message>
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="936" />
             <source>Settings imported from: %1</source>
             <translation>Ayarlar içe aktarıldı: %1</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="901" />
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="908" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="941" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="948" />
             <source>Reset to Default Settings</source>
             <translation>Varsayılan Ayarlara Sıfırla</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="902" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="942" />
             <source>Settings cannot be reset while recording or replay is active.</source>
             <translation>Kayıt veya replay aktifken ayarlar sıfırlanamaz.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="909" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="949" />
             <source>Reset all recording, audio, advanced, and UI settings to their defaults?</source>
             <translation>Tüm kayıt, ses, gelişmiş ve arayüz ayarları varsayılanlara sıfırlansın mı?</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="933" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="973" />
             <source>Settings reset to defaults.</source>
             <translation>Ayarlar varsayılanlara sıfırlandı.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="950" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="990" />
             <source>Language Changed</source>
             <translation>Dil Değiştirildi</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="951" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="991" />
             <source>Language preference has been saved. Please restart GSR Qt for the change to take full effect.</source>
             <translation>Dil tercihi kaydedildi. Değişikliğin tam olarak uygulanması için GSR Qt'yi yeniden başlatın.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="956" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="996" />
             <source>Unknown (--info unavailable)</source>
             <translation>Bilinmiyor (--info alınamadı)</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="959" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="999" />
             <source>&lt;h3&gt;GSR Qt (gsr-qt)&lt;/h3&gt;&lt;p&gt;Version: &lt;b&gt;%1&lt;/b&gt;&lt;/p&gt;&lt;p&gt;&lt;i&gt;The good old desktop window for GPU Screen Recorder.&lt;/i&gt;&lt;/p&gt;&lt;p&gt;Modern C++20 / Qt6 Widgets frontend for &lt;code&gt;gpu-screen-recorder&lt;/code&gt;.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Detected CLI Version:&lt;/b&gt; %2 (%3, %4)&lt;/p&gt;&lt;p&gt;&lt;b&gt;Repository:&lt;/b&gt; &lt;a href="%5"&gt;%5&lt;/a&gt;&lt;/p&gt;</source>
             <translation>&lt;h3&gt;GSR Qt (gsr-qt)&lt;/h3&gt;&lt;p&gt;Sürüm: &lt;b&gt;%1&lt;/b&gt;&lt;/p&gt;&lt;p&gt;&lt;i&gt;The good old desktop window for GPU Screen Recorder.&lt;/i&gt;&lt;/p&gt;&lt;p&gt;&lt;code&gt;gpu-screen-recorder&lt;/code&gt; için modern C++20 / Qt6 Widgets arayüzü.&lt;/p&gt;&lt;p&gt;&lt;b&gt;Tespit Edilen CLI Sürümü:&lt;/b&gt; %2 (%3, %4)&lt;/p&gt;&lt;p&gt;&lt;b&gt;Depo:&lt;/b&gt; &lt;a href="%5"&gt;%5&lt;/a&gt;&lt;/p&gt;</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="1107" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="1149" />
+            <source>Detecting capture targets...</source>
+            <translation>Yakalama hedefleri algılanıyor...</translation>
+        </message>
+        <message>
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="1157" />
             <source>Monitor %1 (%2×%3)</source>
             <translation>Monitör %1 (%2×%3)</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="1108" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="1158" />
             <source>Monitor %1</source>
             <translation>Monitör %1</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="1113" />
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="1137" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="1163" />
             <source>Desktop Portal (Wayland)</source>
             <translation>Desktop Portal (Wayland)</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="1116" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="1166" />
             <source>Region Capture (WxH+X+Y)</source>
             <translation>Bölge Yakalama (WxH+X+Y)</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="1119" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="1169" />
             <source>Window (X11 Window ID / window)</source>
             <translation>Pencere (X11 Pencere ID / window)</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="1122" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="1172" />
             <source>Focused Window (X11)</source>
             <translation>Odaklı Pencere (X11)</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="1126" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="1176" />
             <source>Camera (%1)</source>
             <translation>Kamera (%1)</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="1247" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="1304" />
             <source>Estimated RAM usage: minimal (using Disk storage)</source>
             <translation>Tahmini RAM kullanımı: çok düşük (Disk depolama kullanılıyor)</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="1250" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="1307" />
             <source>Estimated RAM usage: %1 (CBR %2 kbps)</source>
             <translation>Tahmini RAM kullanımı: %1 (CBR %2 kbps)</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="1255" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="1312" />
             <source>Estimated RAM usage: ~%1 (varies with scene complexity)</source>
             <translation>Tahmini RAM kullanımı: ~%1 (sahne karmaşıklığına göre değişir)</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="1275" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/MainWindow.cpp" line="1337" />
             <source>[Invalid setting] %1</source>
             <translation>[Geçersiz ayar] %1</translation>
         </message>
@@ -1289,309 +1354,324 @@ GSR Qt kısayollarınızı masaüstü ortamınızın Sistem Ayarları üzerinden
             <translation>Replay sırasında paralel kaydı (-ro) başlat veya durdur</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/desktop/PortalShortcuts.cpp" line="279" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/desktop/PortalShortcuts.cpp" line="362" />
             <source>Session D-Bus is not connected.</source>
             <translation>Oturum D-Bus bağlantısı kurulu değil.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/desktop/PortalShortcuts.cpp" line="296" />
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/desktop/PortalShortcuts.cpp" line="337" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/desktop/PortalShortcuts.cpp" line="381" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/desktop/PortalShortcuts.cpp" line="424" />
             <source>Failed to subscribe to XDG Portal CreateSession response signal.</source>
             <translation>XDG Portal CreateSession yanıt sinyaline abone olunamadı.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/desktop/PortalShortcuts.cpp" line="323" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/desktop/PortalShortcuts.cpp" line="410" />
             <source>GlobalShortcuts CreateSession failed: %1</source>
             <translation>GlobalShortcuts CreateSession başarısız oldu: %1</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/desktop/PortalShortcuts.cpp" line="353" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/desktop/PortalShortcuts.cpp" line="441" />
             <source>GlobalShortcuts CreateSession declined (code %1).</source>
             <translation>GlobalShortcuts CreateSession reddedildi (kod %1).</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/desktop/PortalShortcuts.cpp" line="372" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/desktop/PortalShortcuts.cpp" line="464" />
             <source>GlobalShortcuts CreateSession returned empty session_handle.</source>
             <translation>GlobalShortcuts CreateSession boş session_handle döndürdü.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/desktop/PortalShortcuts.cpp" line="382" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/desktop/PortalShortcuts.cpp" line="477" />
             <source>Failed to subscribe to XDG GlobalShortcuts D-Bus signals.</source>
             <translation>XDG GlobalShortcuts D-Bus sinyallerine abone olunamadı.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/desktop/PortalShortcuts.cpp" line="416" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/desktop/PortalShortcuts.cpp" line="518" />
             <source>ListShortcuts failed: %1</source>
             <translation>ListShortcuts başarısız oldu: %1</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/desktop/PortalShortcuts.cpp" line="491" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/desktop/PortalShortcuts.cpp" line="544" />
+            <source>ListShortcuts failed (code %1).</source>
+            <translation>ListShortcuts başarısız oldu (kod %1).</translation>
+        </message>
+        <message>
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/desktop/PortalShortcuts.cpp" line="616" />
             <source>BindShortcuts failed: %1</source>
             <translation>BindShortcuts başarısız oldu: %1</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/desktop/PortalShortcuts.cpp" line="506" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/desktop/PortalShortcuts.cpp" line="635" />
             <source>XDG GlobalShortcuts session is not active.</source>
             <translation>XDG GlobalShortcuts oturumu etkin değil.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/desktop/PortalShortcuts.cpp" line="512" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/desktop/PortalShortcuts.cpp" line="641" />
             <source>XDG GlobalShortcuts Portal v%1 does not support ConfigureShortcuts (v2 required).</source>
             <translation>XDG GlobalShortcuts Portal v%1, ConfigureShortcuts metodunu desteklemiyor (v2 gerekli).</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/desktop/PortalShortcuts.cpp" line="533" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/desktop/PortalShortcuts.cpp" line="664" />
             <source>ConfigureShortcuts failed: %1</source>
             <translation>ConfigureShortcuts başarısız oldu: %1</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/desktop/PortalShortcuts.cpp" line="569" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/desktop/PortalShortcuts.cpp" line="703" />
             <source>System shortcut configuration was canceled by the user.</source>
             <translation>Sistem kısayol yapılandırması kullanıcı tarafından iptal edildi.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/desktop/PortalShortcuts.cpp" line="571" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/desktop/PortalShortcuts.cpp" line="705" />
             <source>BindShortcuts failed (code %1).</source>
             <translation>BindShortcuts başarısız oldu (kod %1).</translation>
+        </message>
+        <message>
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/desktop/PortalShortcuts.cpp" line="746" />
+            <source>XDG GlobalShortcuts session was closed by the portal.</source>
+            <translation>XDG GlobalShortcuts oturumu portal tarafından kapatıldı.</translation>
         </message>
     </context>
     <context>
         <name>gsr::RecorderController</name>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="53" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="72" />
             <source>gpu-screen-recorder did not exit after SIGINT; escalating to SIGTERM.</source>
             <translation>gpu-screen-recorder SIGINT sonrası sonlanmadı; SIGTERM gönderiliyor.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="231" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="76" />
+            <source>gpu-screen-recorder did not exit after SIGTERM; forcing termination with SIGKILL.</source>
+            <translation>gpu-screen-recorder SIGTERM sonrası kapanmadı; SIGKILL ile zorla sonlandırılıyor.</translation>
+        </message>
+        <message>
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="317" />
             <source>A recording or replay session is already running.</source>
             <translation>Zaten aktif bir kayıt veya replay oturumu çalışıyor.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="258" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="344" />
             <source>Warning: %1</source>
             <translation>Uyarı: %1</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="265" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="351" />
             <source>Failed to create output directory: %1</source>
             <translation>Çıktı dizini oluşturulamadı: %1</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="271" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="357" />
             <source>Failed to create replay directory: %1</source>
             <translation>Replay dizini oluşturulamadı: %1</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="277" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="363" />
             <source>Failed to create parallel recording directory: %1</source>
             <translation>Paralel kayıt dizini oluşturulamadı: %1</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="307" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="396" />
             <source>Starting: %1</source>
             <translation>Başlatılıyor: %1</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="339" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="430" />
             <source>IPC stop failed (%1); falling back to SIGINT.</source>
             <translation>IPC durdurma başarısız oldu (%1); SIGINT sinyaline düşülüyor.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="350" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="441" />
             <source>Replay save is only available in Replay mode.</source>
             <translation>Replay kaydetme yalnızca Replay modunda kullanılabilir.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="388" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="485" />
             <source>IPC save-replay failed (%1); falling back to signal.</source>
             <translation>IPC replay kaydetme başarısız oldu (%1); sinyale düşülüyor.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="400" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="497" />
             <source>Pause is only supported in Normal recording mode.</source>
             <translation>Duraklatma yalnızca Normal kayıt modunda desteklenir.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="422" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="522" />
             <source>IPC set-paused failed (%1); falling back to SIGUSR2.</source>
             <translation>IPC duraklatma başarısız oldu (%1); SIGUSR2 sinyaline düşülüyor.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="430" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="530" />
             <source>Failed to send SIGUSR2 to gpu-screen-recorder: %1</source>
             <translation>gpu-screen-recorder sürecine SIGUSR2 gönderilemedi: %1</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="431" />
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="482" />
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="510" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="531" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="585" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="615" />
             <source>invalid PID</source>
             <translation>geçersiz PID</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="452" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="552" />
             <source>Parallel recording (-ro) requires active Replay mode with a configured -ro directory.</source>
             <translation>Paralel kayıt (-ro) için aktif Replay modu ve yapılandırılmış bir -ro dizini gereklidir.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="474" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="577" />
             <source>IPC start-replay-recording failed (%1); falling back to SIGRTMIN.</source>
             <translation>IPC paralel kayıt başlatma başarısız oldu (%1); SIGRTMIN sinyaline düşülüyor.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="481" />
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="509" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="584" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="614" />
             <source>Failed to send SIGRTMIN to gpu-screen-recorder: %1</source>
             <translation>gpu-screen-recorder sürecine SIGRTMIN gönderilemedi: %1</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="502" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="607" />
             <source>IPC stop-replay-recording failed (%1); falling back to SIGRTMIN.</source>
             <translation>IPC paralel kayıt durdurma başarısız oldu (%1); SIGRTMIN sinyaline düşülüyor.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="563" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="668" />
             <source>No IPC socket path configured</source>
             <translation>IPC soket yolu yapılandırılmadı</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="608" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="724" />
             <source>IPC request timed out</source>
             <translation>IPC isteği zaman aşımına uğradı</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="626" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="742" />
             <source>IPC reply exceeded 64 KB size limit</source>
             <translation>IPC yanıtı 64 KB boyut sınırını aştı</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="638" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="754" />
             <source>Invalid JSON reply from IPC server</source>
             <translation>IPC sunucusundan geçersiz JSON yanıtı alındı</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="645" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="761" />
             <source>Mismatched IPC reply id</source>
             <translation>IPC yanıt kimliği (id) uyuşmuyor</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="654" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="770" />
             <source>IPC command returned error</source>
             <translation>IPC komutu hata döndürdü</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="671" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="787" />
             <source>Failed to send SIGINT (%1); escalating to SIGTERM.</source>
             <translation>SIGINT gönderilemedi (%1); SIGTERM gönderiliyor.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="690" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="808" />
             <source>Requested %1s replay duration has no dedicated POSIX signal; saving full buffer via SIGUSR1.</source>
             <translation>İstenen %1 sn replay süresi için özel POSIX sinyali yok; SIGUSR1 ile tam tampon kaydediliyor.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="694" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="812" />
             <source>Failed to send replay save signal to gpu-screen-recorder: %1</source>
             <translation>gpu-screen-recorder sürecine replay kaydetme sinyali gönderilemedi: %1</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="766" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="898" />
             <source>Failed to launch '%1': %2</source>
             <translation>'%1' başlatılamadı: %2</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="767" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="899" />
             <source>Failed to launch '%1'.</source>
             <translation>'%1' başlatılamadı.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="819" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="955" />
             <source>Recording saved to %1</source>
             <translation>Kayıt kaydedildi: %1</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="820" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="956" />
             <source>Replay buffer stopped.</source>
             <translation>Replay arabelleği durduruldu.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="826" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="962" />
             <source>Desktop portal capture was canceled by the user.</source>
             <translation>Masaüstü portal yakalama kullanıcı tarafından iptal edildi.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="831" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="967" />
             <source>gpu-screen-recorder crashed unexpectedly.</source>
             <translation>gpu-screen-recorder beklenmedik şekilde çöktü.</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="845" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="981" />
             <source>Success</source>
             <translation>Başarılı</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="847" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="983" />
             <source>Invalid arguments or generic error (exit code 1).</source>
             <translation>Geçersiz argüman veya genel hata (çıkış kodu 1).</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="849" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="985" />
             <source>Feature unsupported on this system (exit code 2).</source>
             <translation>Bu sistemde özellik desteklenmiyor (çıkış kodu 2).</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="851" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="987" />
             <source>Screen capture failed (exit code 3).</source>
             <translation>Ekran yakalama başarısız oldu (çıkış kodu 3).</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="853" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="989" />
             <source>pkexec / polkit authentication failed or is unavailable (exit code 10).</source>
             <translation>pkexec / polkit kimlik doğrulaması başarısız oldu veya kullanılamıyor (çıkış kodu 10).</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="855" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="991" />
             <source>Video codec query failed (exit code 11).</source>
             <translation>Video kodek sorgusu başarısız oldu (çıkış kodu 11).</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="857" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="993" />
             <source>OpenGL / EGL initialization failed (exit code 22).</source>
             <translation>OpenGL / EGL başlatılamadı (çıkış kodu 22).</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="859" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="995" />
             <source>Selected audio device was not found (exit code 50).</source>
             <translation>Seçilen ses cihazı bulunamadı (çıkış kodu 50).</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="861" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="997" />
             <source>Selected monitor or capture region was not found (exit code 51).</source>
             <translation>Seçilen monitör veya yakalama bölgesi bulunamadı (çıkış kodu 51).</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="863" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="999" />
             <source>No supported video codec is available (exit code 52).</source>
             <translation>Desteklenen video kodeki bulunamadı (çıkış kodu 52).</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="865" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="1001" />
             <source>Video resolution exceeds the maximum supported by the codec (exit code 53).</source>
             <translation>Video çözünürlüğü kodekin desteklediği üst sınırı aşıyor (çıkış kodu 53).</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="867" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="1003" />
             <source>Selected video codec is unsupported (exit code 54).</source>
             <translation>Seçilen video kodeki desteklenmiyor (çıkış kodu 54).</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="869" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="1005" />
             <source>Desktop portal capture was canceled by the user (exit code 60).</source>
             <translation>Masaüstü portal yakalama kullanıcı tarafından iptal edildi (çıkış kodu 60).</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="871" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/core/RecorderController.cpp" line="1007" />
             <source>gpu-screen-recorder exited with code %1.</source>
             <translation>gpu-screen-recorder %1 koduyla sonlandı.</translation>
         </message>
@@ -1752,30 +1832,30 @@ GSR Qt kısayollarınızı masaüstü ortamınızın Sistem Ayarları üzerinden
         <name>gsr::TrayController</name>
         <message>
             <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="105" />
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="208" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="245" />
             <source>Hide Window</source>
             <translation>Pencereyi Gizle</translation>
         </message>
         <message>
             <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="110" />
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="141" />
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="186" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="146" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="187" />
             <source>Start Recording</source>
             <translation>Kaydı Başlat</translation>
         </message>
         <message>
             <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="113" />
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="143" />
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="164" />
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="188" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="148" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="167" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="189" />
             <source>Pause Recording</source>
             <translation>Kaydı Duraklat</translation>
         </message>
         <message>
             <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="116" />
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="145" />
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="166" />
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="178" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="150" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="169" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="180" />
             <source>Start Replay</source>
             <translation>Replay Başlat</translation>
         </message>
@@ -1795,53 +1875,53 @@ GSR Qt kısayollarınızı masaüstü ortamınızın Sistem Ayarları üzerinden
             <translation>Çıkış</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="140" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="223" />
             <source>GPU Screen Recorder Qt — Idle</source>
             <translation>GSR Qt — Boşta</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="152" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="226" />
             <source>GPU Screen Recorder Qt — Starting...</source>
             <translation>GSR Qt — Başlatılıyor...</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="161" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="229" />
             <source>GPU Screen Recorder Qt — Recording (%1)</source>
             <translation>GSR Qt — Kaydediliyor (%1)</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="162" />
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="174" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="165" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="176" />
             <source>Stop Recording</source>
             <translation>Kaydı Durdur</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="173" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="232" />
             <source>GPU Screen Recorder Qt — Paused (%1)</source>
             <translation>GSR Qt — Duraklatıldı (%1)</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="176" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="178" />
             <source>Resume Recording</source>
             <translation>Kaydı Sürdür</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="185" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="235" />
             <source>GPU Screen Recorder Qt — Replay Buffer (%1)</source>
             <translation>GSR Qt — Replay Arabelleği (%1)</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="190" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="191" />
             <source>Stop Replay</source>
             <translation>Replay Durdur</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="197" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="238" />
             <source>GPU Screen Recorder Qt — Stopping...</source>
             <translation>GSR Qt — Durduruluyor...</translation>
         </message>
         <message>
-            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="208" />
+            <location filename="../home/yamanali/Projeler/antigravity/gsr-qt/src/ui/TrayController.cpp" line="245" />
             <source>Show Window</source>
             <translation>Pencereyi Göster</translation>
         </message>

@@ -77,6 +77,19 @@ GsrInfoParser::~GsrInfoParser() {
     stopOnDestroy(m_infoProcess);
     stopOnDestroy(m_audioDevicesProcess);
     stopOnDestroy(m_appAudioProcess);
+
+    const QList<QPointer<QProcess>> dying = std::move(m_dyingProcesses);
+    m_dyingProcesses.clear();
+    for (const QPointer<QProcess> &proc : dying) {
+        if (!proc)
+            continue;
+        proc->disconnect();
+        if (proc->state() != QProcess::NotRunning) {
+            proc->kill();
+            proc->waitForFinished(200);
+        }
+        delete proc.data();
+    }
 }
 
 void GsrInfoParser::setBinaryPath(const QString &binaryPath) {
@@ -89,6 +102,10 @@ QString GsrInfoParser::binaryPath() const {
     return m_binaryPath;
 }
 
+void GsrInfoParser::setQueryTimeoutMsForTesting(int timeoutMs) {
+    m_queryTimeoutMs = qMax(50, timeoutMs);
+}
+
 void GsrInfoParser::cancelInFlightProcess(QPointer<QProcess> &processSlot) {
     if (!processSlot)
         return;
@@ -97,16 +114,37 @@ void GsrInfoParser::cancelInFlightProcess(QPointer<QProcess> &processSlot) {
     processSlot.clear();
 
     oldProc->disconnect(this);
+    for (QTimer *childTimer : oldProc->findChildren<QTimer *>()) {
+        childTimer->stop();
+        childTimer->disconnect();
+    }
+    oldProc->setParent(nullptr);
+
     if (oldProc->state() != QProcess::NotRunning) {
-        connect(oldProc, &QProcess::finished, oldProc, &QObject::deleteLater);
-        connect(oldProc, &QProcess::errorOccurred, oldProc, [oldProc](QProcess::ProcessError err) {
+        QPointer<GsrInfoParser> self(this);
+        QPointer<QProcess> oldPtr(oldProc);
+        m_dyingProcesses.append(oldPtr);
+
+        auto cleanupDying = [self, oldPtr]() {
+            if (self && oldPtr) {
+                self->m_dyingProcesses.removeAll(oldPtr);
+            }
+            if (oldPtr) {
+                oldPtr->deleteLater();
+            }
+        };
+
+        connect(oldProc, &QProcess::finished, oldProc, [cleanupDying](int, QProcess::ExitStatus) {
+            cleanupDying();
+        });
+        connect(oldProc, &QProcess::errorOccurred, oldProc, [cleanupDying](QProcess::ProcessError err) {
             if (err == QProcess::FailedToStart) {
-                oldProc->deleteLater();
+                cleanupDying();
             }
         });
-        QTimer::singleShot(1500, oldProc, [oldProc]() {
-            if (oldProc->state() != QProcess::NotRunning) {
-                oldProc->kill();
+        QTimer::singleShot(1500, oldProc, [oldPtr]() {
+            if (oldPtr && oldPtr->state() != QProcess::NotRunning) {
+                oldPtr->kill();
             }
         });
         oldProc->terminate();
@@ -127,18 +165,30 @@ void GsrInfoParser::queryInfo() {
     QProcess *proc = createProcess();
     m_infoProcess = proc;
 
-    connect(proc, &QProcess::errorOccurred, this, [this, proc](QProcess::ProcessError err) {
+    auto *timeoutTimer = new QTimer(proc);
+    timeoutTimer->setSingleShot(true);
+    timeoutTimer->setInterval(m_queryTimeoutMs);
+    connect(timeoutTimer, &QTimer::timeout, this, [this, proc]() {
+        if (m_infoProcess != proc)
+            return;
+        cancelInFlightProcess(m_infoProcess);
+        emit infoFailed(-2, tr("gpu-screen-recorder --info timed out."));
+    });
+
+    connect(proc, &QProcess::errorOccurred, this, [this, proc, timeoutTimer](QProcess::ProcessError err) {
         if (err != QProcess::FailedToStart || m_infoProcess != proc)
             return;
+        timeoutTimer->stop();
         const QString msg = tr("Failed to execute '%1': %2").arg(m_binaryPath, proc->errorString());
         m_infoProcess.clear();
         proc->deleteLater();
         emit infoFailed(-1, msg);
     });
 
-    connect(proc, &QProcess::finished, this, [this, proc](int exitCode, QProcess::ExitStatus exitStatus) {
+    connect(proc, &QProcess::finished, this, [this, proc, timeoutTimer](int exitCode, QProcess::ExitStatus exitStatus) {
         if (m_infoProcess != proc)
             return;
+        timeoutTimer->stop();
         const QString stdOut = QString::fromUtf8(proc->readAllStandardOutput());
         const QString stdErr = QString::fromUtf8(proc->readAllStandardError()).trimmed();
         m_infoProcess.clear();
@@ -166,6 +216,7 @@ void GsrInfoParser::queryInfo() {
         emit infoReady(parseInfoOutput(stdOut));
     });
 
+    timeoutTimer->start();
     proc->start(m_binaryPath, {QStringLiteral("--info")});
 }
 
@@ -175,18 +226,30 @@ void GsrInfoParser::queryAudioDevices() {
     QProcess *proc = createProcess();
     m_audioDevicesProcess = proc;
 
-    connect(proc, &QProcess::errorOccurred, this, [this, proc](QProcess::ProcessError err) {
+    auto *timeoutTimer = new QTimer(proc);
+    timeoutTimer->setSingleShot(true);
+    timeoutTimer->setInterval(m_queryTimeoutMs);
+    connect(timeoutTimer, &QTimer::timeout, this, [this, proc]() {
+        if (m_audioDevicesProcess != proc)
+            return;
+        cancelInFlightProcess(m_audioDevicesProcess);
+        emit audioDevicesFailed(tr("gpu-screen-recorder --list-audio-devices timed out."));
+    });
+
+    connect(proc, &QProcess::errorOccurred, this, [this, proc, timeoutTimer](QProcess::ProcessError err) {
         if (err != QProcess::FailedToStart || m_audioDevicesProcess != proc)
             return;
+        timeoutTimer->stop();
         const QString msg = tr("Failed to execute '%1': %2").arg(m_binaryPath, proc->errorString());
         m_audioDevicesProcess.clear();
         proc->deleteLater();
         emit audioDevicesFailed(msg);
     });
 
-    connect(proc, &QProcess::finished, this, [this, proc](int exitCode, QProcess::ExitStatus exitStatus) {
+    connect(proc, &QProcess::finished, this, [this, proc, timeoutTimer](int exitCode, QProcess::ExitStatus exitStatus) {
         if (m_audioDevicesProcess != proc)
             return;
+        timeoutTimer->stop();
         const QString stdOut = QString::fromUtf8(proc->readAllStandardOutput());
         const QString stdErr = QString::fromUtf8(proc->readAllStandardError()).trimmed();
         m_audioDevicesProcess.clear();
@@ -203,6 +266,7 @@ void GsrInfoParser::queryAudioDevices() {
         emit audioDevicesReady(parseAudioDevicesOutput(stdOut));
     });
 
+    timeoutTimer->start();
     proc->start(m_binaryPath, {QStringLiteral("--list-audio-devices")});
 }
 
@@ -212,18 +276,30 @@ void GsrInfoParser::queryApplicationAudio() {
     QProcess *proc = createProcess();
     m_appAudioProcess = proc;
 
-    connect(proc, &QProcess::errorOccurred, this, [this, proc](QProcess::ProcessError err) {
+    auto *timeoutTimer = new QTimer(proc);
+    timeoutTimer->setSingleShot(true);
+    timeoutTimer->setInterval(m_queryTimeoutMs);
+    connect(timeoutTimer, &QTimer::timeout, this, [this, proc]() {
+        if (m_appAudioProcess != proc)
+            return;
+        cancelInFlightProcess(m_appAudioProcess);
+        emit applicationAudioFailed(tr("gpu-screen-recorder --list-application-audio timed out."));
+    });
+
+    connect(proc, &QProcess::errorOccurred, this, [this, proc, timeoutTimer](QProcess::ProcessError err) {
         if (err != QProcess::FailedToStart || m_appAudioProcess != proc)
             return;
+        timeoutTimer->stop();
         const QString msg = tr("Failed to execute '%1': %2").arg(m_binaryPath, proc->errorString());
         m_appAudioProcess.clear();
         proc->deleteLater();
         emit applicationAudioFailed(msg);
     });
 
-    connect(proc, &QProcess::finished, this, [this, proc](int exitCode, QProcess::ExitStatus exitStatus) {
+    connect(proc, &QProcess::finished, this, [this, proc, timeoutTimer](int exitCode, QProcess::ExitStatus exitStatus) {
         if (m_appAudioProcess != proc)
             return;
+        timeoutTimer->stop();
         const QString stdOut = QString::fromUtf8(proc->readAllStandardOutput());
         const QString stdErr = QString::fromUtf8(proc->readAllStandardError()).trimmed();
         m_appAudioProcess.clear();
@@ -240,6 +316,7 @@ void GsrInfoParser::queryApplicationAudio() {
         emit applicationAudioReady(parseApplicationAudioOutput(stdOut));
     });
 
+    timeoutTimer->start();
     proc->start(m_binaryPath, {QStringLiteral("--list-application-audio")});
 }
 

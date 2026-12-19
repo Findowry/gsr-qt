@@ -22,6 +22,7 @@ public:
 
     void show();
     void setState(RecorderController::State state, qint64 elapsedSeconds = 0);
+    void setElapsedSeconds(qint64 elapsedSeconds);
     void setWindowVisible(bool visible);
     void showNotification(const QString &title, const QString &body, bool isError = false);
 
@@ -44,6 +45,7 @@ private slots:
 private:
     [[nodiscard]] static QIcon renderSvgIcon(const QString &resourcePath);
     void buildMenu();
+    void updateTooltip();
 
     QSystemTrayIcon *m_trayIcon = nullptr;
     QMenu *m_menu = nullptr;
@@ -63,6 +65,8 @@ private:
     QIcon m_pausedIcon;
 
     RecorderController::State m_currentState = RecorderController::State::Idle;
+    qint64 m_elapsedSeconds = 0;
+    bool m_stateInitialized = false;
 };
 
 } // namespace gsr

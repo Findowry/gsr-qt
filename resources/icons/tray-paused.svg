@@ -59,33 +59,6 @@
          offset="1"
          id="stop22" />
     </linearGradient>
-    <filter
-       inkscape:label="In and Out"
-       inkscape:menu="Shadows and Glows"
-       inkscape:menu-tooltip="Inner colorized shadow, outer black shadow"
-       style="color-interpolation-filters:sRGB;"
-       id="filter18"
-       x="-0.48"
-       y="-0.4"
-       width="2.21"
-       height="2.0083333">
-      <feGaussianBlur
-         result="result0"
-         in="SourceAlpha"
-         stdDeviation="4"
-         id="feGaussianBlur18" />
-      <feOffset
-         dx="5"
-         dy="5"
-         result="result4"
-         id="feOffset18" />
-      <feComposite
-         in="SourceGraphic"
-         in2="result4"
-         operator="xor"
-         result="result3"
-         id="feComposite18" />
-    </filter>
   </defs>
   <sodipodi:namedview
      id="namedview2"
@@ -113,8 +86,7 @@
      r="99.924171" />
   <g
      id="g2"
-     transform="matrix(4.4092051,0,0,3.9532255,-361.78495,-324.8548)"
-     style="filter:url(#filter18)">
+     transform="matrix(4.4092051,0,0,3.9532255,-361.78495,-324.8548)">
     <rect
        x="97"
        y="98"

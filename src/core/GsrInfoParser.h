@@ -2,6 +2,7 @@
 
 #include "GsrInfo.h"
 
+#include <QList>
 #include <QObject>
 #include <QPointer>
 #include <QProcess>
@@ -20,6 +21,7 @@ public:
 
     void setBinaryPath(const QString &binaryPath);
     [[nodiscard]] QString binaryPath() const;
+    void setQueryTimeoutMsForTesting(int timeoutMs);
 
     void queryInfo();
     void queryAudioDevices();
@@ -45,9 +47,11 @@ private:
     QProcess *createProcess();
 
     QString m_binaryPath = QStringLiteral("gpu-screen-recorder");
+    int m_queryTimeoutMs = 10000;
     QPointer<QProcess> m_infoProcess;
     QPointer<QProcess> m_audioDevicesProcess;
     QPointer<QProcess> m_appAudioProcess;
+    QList<QPointer<QProcess>> m_dyingProcesses;
 };
 
 } // namespace gsr

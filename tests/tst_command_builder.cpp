@@ -19,6 +19,7 @@ private slots:
     void multiTrackAudioFormatting();
     void warningsForFlacYuv444AndPortalHdr();
     void validationRejectsInvalidInputs();
+    void hardeningValidationForContainerPosixArgsAndZeroRegion();
     void formatUtilsShellQuotingAndDuration();
     void replayRamUsageEstimation();
 };
@@ -301,6 +302,64 @@ void TestCommandBuilder::validationRejectsInvalidInputs() {
         const gsr::BuildResult conflictRes = gsr::CommandBuilder::build(cfg, caps);
         QCOMPARE(conflictRes.ok, false);
         QVERIFY(!conflictRes.error.isEmpty());
+    }
+}
+
+void TestCommandBuilder::hardeningValidationForContainerPosixArgsAndZeroRegion() {
+    const gsr::GsrCapabilities caps = loadSampleCaps();
+
+    // Container path traversal must be rejected directly by CommandBuilder
+    {
+        gsr::AppConfig cfg = gsr::AppConfig::createDefault();
+        cfg.capture.target = QStringLiteral("HDMI-A-1");
+        cfg.recording.outputDir = QStringLiteral("/tmp/out");
+        cfg.recording.container = QStringLiteral("mkv/../../../../tmp/evil");
+        const gsr::BuildResult res = gsr::CommandBuilder::build(cfg, caps);
+        QCOMPARE(res.ok, false);
+        QVERIFY(!res.error.isEmpty());
+    }
+
+    // Zero region dimensions must be rejected
+    QVERIFY(!gsr::CommandBuilder::isValidRegionGeometry(QStringLiteral("0x0+0+0")));
+    QVERIFY(!gsr::CommandBuilder::isValidRegionGeometry(QStringLiteral("0x720+10+20")));
+    QVERIFY(!gsr::CommandBuilder::isValidRegionGeometry(QStringLiteral("1280x0+10+20")));
+    QVERIFY(gsr::CommandBuilder::isValidRegionGeometry(QStringLiteral("1280x720+-10+20")));
+
+    // POSIX single-quoted extra CLI args must preserve content cleanly
+    {
+        QStringList parsed;
+        QString err;
+        QVERIFY2(gsr::CommandBuilder::validateExtraCliArgs(
+                     QStringLiteral("-ffmpeg-opts 'preset=fast' -gl-debug 'yes'"), &parsed, &err),
+                 qPrintable(err));
+        QCOMPARE(parsed, (QStringList{
+            QStringLiteral("-ffmpeg-opts"),
+            QStringLiteral("preset=fast"),
+            QStringLiteral("-gl-debug"),
+            QStringLiteral("yes"),
+        }));
+    }
+
+    // Unclosed single quote must be rejected
+    {
+        QString err;
+        QCOMPARE(gsr::CommandBuilder::validateExtraCliArgs(QStringLiteral("-gl-debug 'yes"), nullptr, &err), false);
+        QVERIFY(err.contains(QStringLiteral("quote")));
+    }
+
+    // Expanded managed/forbidden flags must all be rejected
+    const QStringList forbidden = {
+        QStringLiteral("-r 60"),
+        QStringLiteral("-ro /tmp/parallel"),
+        QStringLiteral("-region 100x100+0+0"),
+        QStringLiteral("--info"),
+        QStringLiteral("-sc /tmp/evil.sh"),
+        QStringLiteral("-p /tmp/evil.so"),
+    };
+    for (const QString &extra : forbidden) {
+        QString err;
+        QCOMPARE(gsr::CommandBuilder::validateExtraCliArgs(extra, nullptr, &err), false);
+        QVERIFY2(!err.isEmpty(), qPrintable("Expected error for: " + extra));
     }
 }
 

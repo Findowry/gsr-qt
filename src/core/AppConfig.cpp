@@ -6,6 +6,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonParseError>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
 
@@ -101,6 +102,35 @@ QString AppConfig::resolveLanguageCode(const QString &configuredLanguage,
     return (systemLanguage == QLocale::Turkish)
         ? QStringLiteral("tr")
         : QStringLiteral("en");
+}
+
+bool AppConfig::isAllowedContainer(const QString &container) {
+    const QString c = container.trimmed().toLower();
+    static const QRegularExpression kStrictAlphaNum(QStringLiteral(R"(^[a-z0-9]+$)"));
+    if (!kStrictAlphaNum.match(c).hasMatch()) {
+        return false;
+    }
+    static const QStringList kAllowedContainers = {
+        QStringLiteral("mp4"),
+        QStringLiteral("mkv"),
+        QStringLiteral("matroska"),
+        QStringLiteral("webm"),
+        QStringLiteral("flv"),
+        QStringLiteral("mov"),
+        QStringLiteral("ts"),
+        QStringLiteral("mpegts"),
+        QStringLiteral("m3u8"),
+        QStringLiteral("hls"),
+    };
+    return kAllowedContainers.contains(c);
+}
+
+QString AppConfig::sanitizeContainer(const QString &container, const QString &fallback) {
+    const QString c = container.trimmed().toLower();
+    if (isAllowedContainer(c)) {
+        return c;
+    }
+    return isAllowedContainer(fallback) ? fallback.trimmed().toLower() : QStringLiteral("mkv");
 }
 
 AppConfig AppConfig::createDefault() {
@@ -235,9 +265,9 @@ AppConfig AppConfig::fromJson(const QJsonObject &root) {
         const QJsonObject obj = root.value(QStringLiteral("recording")).toObject();
         const QString dir = readString(obj, QStringLiteral("outputDir"), config.recording.outputDir);
         config.recording.outputDir = dir.isEmpty() ? defaultOutputDirectory() : dir;
-        config.recording.container = readString(obj, QStringLiteral("container"), config.recording.container);
-        if (config.recording.container.isEmpty())
-            config.recording.container = QStringLiteral("mkv");
+        config.recording.container = sanitizeContainer(
+            readString(obj, QStringLiteral("container"), config.recording.container),
+            QStringLiteral("mkv"));
         config.recording.dateFolders = readBool(obj, QStringLiteral("dateFolders"), config.recording.dateFolders);
     }
 
@@ -245,9 +275,9 @@ AppConfig AppConfig::fromJson(const QJsonObject &root) {
         const QJsonObject obj = root.value(QStringLiteral("replay")).toObject();
         const QString dir = readString(obj, QStringLiteral("outputDir"), config.replay.outputDir);
         config.replay.outputDir = dir.isEmpty() ? defaultOutputDirectory() : dir;
-        config.replay.container = readString(obj, QStringLiteral("container"), config.replay.container);
-        if (config.replay.container.isEmpty())
-            config.replay.container = QStringLiteral("mkv");
+        config.replay.container = sanitizeContainer(
+            readString(obj, QStringLiteral("container"), config.replay.container),
+            QStringLiteral("mkv"));
         config.replay.bufferSeconds = readIntClamped(obj, QStringLiteral("bufferSeconds"), config.replay.bufferSeconds, 2, 86400);
         config.replay.storage = readChoice(
             obj,

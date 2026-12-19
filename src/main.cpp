@@ -11,7 +11,7 @@
 #include <QTranslator>
 
 #ifndef GSR_QT_VERSION
-#define GSR_QT_VERSION "1.1.0"
+#define GSR_QT_VERSION "1.1.1"
 #endif
 
 int main(int argc, char *argv[]) {

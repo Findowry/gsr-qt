@@ -50,9 +50,9 @@
 ## Quick Comparison
 
 
-| Capability | Core CLI (`v6.2.1`) | Legacy `-gtk` (`v5.8.1`) | Official `-ui` (`v2.0.1`) | **`gsr-qt` (`v1.1.0`)** |
+| Capability | Core CLI (`v6.2.3`) | Legacy `-gtk` (`v5.8.1`) | Official `-ui` (`v2.0.3`) | **`gsr-qt` (`v1.1.0`)** |
 | :--- | :---: | :---: | :---: | :---: |
-| Classic desktop window & native menu bar | — | ⚠️ | ❌ | ✅ |
+| Classic desktop window | — | ✅ | ⚠️ | ✅ |
 | Fullscreen in-game overlay, game auto-folders & LED indicator | — | ❌ | ✅ | ❌ |
 | Advanced Replay (`ram`/`disk`, reset-on-save, partial presets & `-ro`) | ✅ | ❌ | ✅ | ✅ |
 | JSON `-ipc` socket control & custom N-second partial replay | ✅ | ❌ | ❌ | ✅ |
@@ -88,7 +88,7 @@
 
 ### Dependencies
 
-- **Runtime:** `gpu-screen-recorder` (`>= 6.0.0, suggested >= 6.2.1`), `qt6-base` (`>= 6.7`), `qt6-svg`
+- **Runtime:** `gpu-screen-recorder` (`>= 6.0.0, suggested >= 6.2.1, with 6.2.3 being supported`), `qt6-base` (`>= 6.7`), `qt6-svg`
 - **Build:** `cmake` (>= 3.20), `ninja`, `qt6-tools`, C++20 compiler
 
 ### Arch Linux (`packaging/arch/PKGBUILD`)
@@ -159,6 +159,7 @@ gpu-screen-recorder is probably the best ever recording software in linux.
 > — **dec05eba**, *GPU Screen Recorder's git, about page*
 
 i was actually using obs studio the whole time, even when way back while i was rocking a windows 11 (bad) or an x11 based distro(outdated). but in 2026, i started to use a 4k monitor with hybrid mode active on my laptop and the monitor was connected using HDMI (Which is also connected to my nvidia dgpu. yes igpu draws the screen and sends it to dgpu only for it to send back to the monitor) and pipewire bottlenecked sending the igpu's ui to monitor's screen to igpu and sending back to nvenc which caused extremely low fps' and stuttering in my desktop experience. but this was way better since it didn't need to ask pipewire and directly got the screen from KMS. now i'm in discrete mode, yet im still sticking to it because its not a heavy studio like obs and still blazing fast. But well here is the catch, i didnt like the new shadowplay ui, i just wanted a simple traditional screen recorder with a window. GTK version existed, but since it is now in deprecation, i just vibe-coded for a frontend. (i dont know how to code.. *yet*) specifically qt6 widgets because i use kvantum and kde. but hey, i drew the svg icons myself, isnt that a thing?? 
+edit: uhh.. so apparently a windowed version just got added into gpu-screen-recorder-ui.. so maybe if i were more patient, probably this project wont be here. despite this, im continuing this project because it gives you more control with more options, live cli and native theme.
 
 ---
 

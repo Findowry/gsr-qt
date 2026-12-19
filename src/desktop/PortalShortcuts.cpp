@@ -179,8 +179,18 @@ bool PortalShortcuts::hasBoundShortcuts() const {
     return !m_boundShortcuts.isEmpty();
 }
 
+QString PortalShortcuts::sessionTokenForTesting() const {
+    return generateSessionToken();
+}
+
 void PortalShortcuts::setInitTimeoutMsForTesting(int timeoutMs) {
     m_initTimeoutMs = qMax(50, timeoutMs);
+}
+
+void PortalShortcuts::simulatePendingInitForTesting(bool withPendingConfigure) {
+    m_initializing = true;
+    m_hasPendingConfigure = withPendingConfigure;
+    m_initTimeoutTimer.start(m_initTimeoutMs);
 }
 
 QString PortalShortcuts::generateHandleToken() {
@@ -191,6 +201,23 @@ QString PortalShortcuts::generateSessionToken() const {
     return QStringLiteral("org_findowry_gsrqt_%1_%2")
         .arg(QCoreApplication::applicationPid())
         .arg(m_randomSuffix);
+}
+
+void PortalShortcuts::trackWatcher(QDBusPendingCallWatcher *watcher) {
+    if (watcher) {
+        m_activeWatchers.append(watcher);
+    }
+}
+
+void PortalShortcuts::cancelActiveWatchers() {
+    const QList<QPointer<QDBusPendingCallWatcher>> watchers = std::move(m_activeWatchers);
+    m_activeWatchers.clear();
+    for (const QPointer<QDBusPendingCallWatcher> &w : watchers) {
+        if (!w)
+            continue;
+        w->disconnect(this);
+        w->deleteLater();
+    }
 }
 
 void PortalShortcuts::queryPortalVersion() {
@@ -205,7 +232,9 @@ void PortalShortcuts::queryPortalVersion() {
     msg << QString::fromLatin1(kGlobalShortcutsIface) << QStringLiteral("version");
 
     auto *watcher = new QDBusPendingCallWatcher(m_bus.asyncCall(msg, 3000), this);
+    trackWatcher(watcher);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
+        m_activeWatchers.removeAll(w);
         w->deleteLater();
         const QDBusPendingReply<QDBusVariant> reply = *w;
         if (!reply.isError()) {
@@ -259,8 +288,62 @@ bool PortalShortcuts::subscribePortalSignals() {
         this,
         SLOT(onPortalShortcutsChanged(QDBusObjectPath,gsr::PortalShortcutList)));
 
-    m_portalSignalsSubscribed = okDeactivated && okChanged;
-    return m_portalSignalsSubscribed;
+    if (!okDeactivated || !okChanged) {
+        if (okDeactivated) {
+            m_bus.disconnect(
+                QLatin1String(kPortalService),
+                QLatin1String(kPortalPath),
+                QLatin1String(kGlobalShortcutsIface),
+                QStringLiteral("Deactivated"),
+                this,
+                SLOT(onPortalDeactivated(QDBusObjectPath,QString,qulonglong,QVariantMap)));
+        }
+        if (okChanged) {
+            m_bus.disconnect(
+                QLatin1String(kPortalService),
+                QLatin1String(kPortalPath),
+                QLatin1String(kGlobalShortcutsIface),
+                QStringLiteral("ShortcutsChanged"),
+                this,
+                SLOT(onPortalShortcutsChanged(QDBusObjectPath,gsr::PortalShortcutList)));
+        }
+        m_portalSignalsSubscribed = false;
+        return false;
+    }
+
+    m_portalSignalsSubscribed = true;
+    return true;
+}
+
+bool PortalShortcuts::subscribeSessionClosed() {
+    if (m_sessionClosedSubscribed)
+        return true;
+    if (m_sessionHandle.isEmpty())
+        return false;
+
+    m_sessionClosedSubscribed = m_bus.connect(
+        QLatin1String(kPortalService),
+        m_sessionHandle,
+        QLatin1String(kSessionIface),
+        QStringLiteral("Closed"),
+        this,
+        SLOT(onPortalSessionClosed(QVariantMap)));
+    return m_sessionClosedSubscribed;
+}
+
+void PortalShortcuts::disconnectSessionClosed() {
+    if (!m_sessionClosedSubscribed)
+        return;
+    if (!m_sessionHandle.isEmpty()) {
+        m_bus.disconnect(
+            QLatin1String(kPortalService),
+            m_sessionHandle,
+            QLatin1String(kSessionIface),
+            QStringLiteral("Closed"),
+            this,
+            SLOT(onPortalSessionClosed(QVariantMap)));
+    }
+    m_sessionClosedSubscribed = false;
 }
 
 void PortalShortcuts::initialize() {
@@ -286,6 +369,8 @@ void PortalShortcuts::initialize() {
     }
 
     m_initializing = true;
+    m_randomSuffix = randomAlnum(12);
+    m_handleCounter = 0;
     m_initTimeoutTimer.start(m_initTimeoutMs);
     queryPortalVersion();
 
@@ -308,7 +393,9 @@ void PortalShortcuts::initialize() {
     msg << options;
 
     auto *watcher = new QDBusPendingCallWatcher(m_bus.asyncCall(msg, 3000), this);
+    trackWatcher(watcher);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, predictedPath](QDBusPendingCallWatcher *w) {
+        m_activeWatchers.removeAll(w);
         w->deleteLater();
         const QDBusPendingReply<QDBusObjectPath> reply = *w;
         if (reply.isError()) {
@@ -347,12 +434,16 @@ void PortalShortcuts::onCreateSessionResponse(uint response, const QVariantMap &
     m_createSessionRequestPath.clear();
 
     if (response != 0) {
+        const bool wasPendingConfigure = m_hasPendingConfigure;
         m_hasPendingConfigure = false;
         m_pendingConfigureSpecs.clear();
         m_pendingConfigureParentWindow.clear();
         const QString err = tr("GlobalShortcuts CreateSession declined (code %1).").arg(response);
         emit sessionReady(false, err);
         emit portalError(err);
+        if (wasPendingConfigure) {
+            emit configureFallbackRequested(err);
+        }
         return;
     }
 
@@ -366,12 +457,16 @@ void PortalShortcuts::onCreateSessionResponse(uint response, const QVariantMap &
     }
 
     if (handle.isEmpty()) {
+        const bool wasPendingConfigure = m_hasPendingConfigure;
         m_hasPendingConfigure = false;
         m_pendingConfigureSpecs.clear();
         m_pendingConfigureParentWindow.clear();
         const QString err = tr("GlobalShortcuts CreateSession returned empty session_handle.");
         emit sessionReady(false, err);
         emit portalError(err);
+        if (wasPendingConfigure) {
+            emit configureFallbackRequested(err);
+        }
         return;
     }
 
@@ -381,6 +476,7 @@ void PortalShortcuts::onCreateSessionResponse(uint response, const QVariantMap &
     if (!subscribePortalSignals()) {
         emit portalError(tr("Failed to subscribe to XDG GlobalShortcuts D-Bus signals."));
     }
+    subscribeSessionClosed();
 
     emit sessionReady(true, QString());
     listShortcuts();
@@ -407,13 +503,23 @@ void PortalShortcuts::listShortcuts() {
     msg << QVariant::fromValue(QDBusObjectPath(m_sessionHandle)) << options;
 
     auto *watcher = new QDBusPendingCallWatcher(m_bus.asyncCall(msg, 3000), this);
+    trackWatcher(watcher);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, predictedPath](QDBusPendingCallWatcher *w) {
+        m_activeWatchers.removeAll(w);
         w->deleteLater();
         const QDBusPendingReply<QDBusObjectPath> reply = *w;
         if (reply.isError()) {
             disconnectRequestResponse(m_listShortcutsRequestPath, SLOT(onListShortcutsResponse(uint,QVariantMap)));
             m_listShortcutsRequestPath.clear();
-            emit portalError(tr("ListShortcuts failed: %1").arg(reply.error().message()));
+            const bool wasPendingConfigure = m_hasPendingConfigure;
+            m_hasPendingConfigure = false;
+            m_pendingConfigureSpecs.clear();
+            m_pendingConfigureParentWindow.clear();
+            const QString err = tr("ListShortcuts failed: %1").arg(reply.error().message());
+            emit portalError(err);
+            if (wasPendingConfigure) {
+                emit configureFallbackRequested(err);
+            }
             return;
         }
 
@@ -430,8 +536,18 @@ void PortalShortcuts::onListShortcutsResponse(uint response, const QVariantMap &
     disconnectRequestResponse(m_listShortcutsRequestPath, SLOT(onListShortcutsResponse(uint,QVariantMap)));
     m_listShortcutsRequestPath.clear();
 
-    if (response != 0)
+    if (response != 0) {
+        const bool wasPendingConfigure = m_hasPendingConfigure;
+        m_hasPendingConfigure = false;
+        m_pendingConfigureSpecs.clear();
+        m_pendingConfigureParentWindow.clear();
+        const QString err = tr("ListShortcuts failed (code %1).").arg(response);
+        emit portalError(err);
+        if (wasPendingConfigure) {
+            emit configureFallbackRequested(err);
+        }
         return;
+    }
 
     m_shortcutsListed = true;
     m_boundShortcuts = extractShortcutsFromResults(results);
@@ -449,12 +565,14 @@ void PortalShortcuts::onListShortcutsResponse(uint response, const QVariantMap &
 
     if (m_boundShortcuts.isEmpty() && !m_autoBindAttempted) {
         m_autoBindAttempted = true;
+        m_autoBindInFlight = true;
         bindShortcuts(defaultShortcuts());
     }
 }
 
 void PortalShortcuts::bindShortcuts(const QVector<PortalBindSpec> &specs, const QString &parentWindow) {
     if (!m_sessionActive || m_sessionHandle.isEmpty()) {
+        m_autoBindInFlight = false;
         m_hasPendingConfigure = true;
         m_pendingConfigureSpecs = specs;
         m_pendingConfigureParentWindow = parentWindow;
@@ -482,13 +600,24 @@ void PortalShortcuts::bindShortcuts(const QVector<PortalBindSpec> &specs, const 
         << options;
 
     auto *watcher = new QDBusPendingCallWatcher(m_bus.asyncCall(msg, 30000), this);
+    trackWatcher(watcher);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, predictedPath](QDBusPendingCallWatcher *w) {
+        m_activeWatchers.removeAll(w);
         w->deleteLater();
         const QDBusPendingReply<QDBusObjectPath> reply = *w;
         if (reply.isError()) {
             disconnectRequestResponse(m_bindShortcutsRequestPath, SLOT(onBindShortcutsResponse(uint,QVariantMap)));
             m_bindShortcutsRequestPath.clear();
-            emit portalError(tr("BindShortcuts failed: %1").arg(reply.error().message()));
+            const bool wasAutoBind = m_autoBindInFlight;
+            m_autoBindInFlight = false;
+            m_hasPendingConfigure = false;
+            m_pendingConfigureSpecs.clear();
+            m_pendingConfigureParentWindow.clear();
+            const QString err = tr("BindShortcuts failed: %1").arg(reply.error().message());
+            emit portalError(err);
+            if (!wasAutoBind) {
+                emit configureFallbackRequested(err);
+            }
             return;
         }
 
@@ -525,7 +654,9 @@ void PortalShortcuts::configureShortcuts(const QString &parentWindow) {
         << options;
 
     auto *watcher = new QDBusPendingCallWatcher(m_bus.asyncCall(msg, 5000), this);
+    trackWatcher(watcher);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
+        m_activeWatchers.removeAll(w);
         w->deleteLater();
         const QDBusPendingReply<> reply = *w;
         if (reply.isError()) {
@@ -537,6 +668,7 @@ void PortalShortcuts::configureShortcuts(const QString &parentWindow) {
 
 void PortalShortcuts::openShortcutConfiguration(const QVector<PortalBindSpec> &specs,
                                                 const QString &parentWindow) {
+    m_autoBindInFlight = false;
     if (!m_sessionActive || m_sessionHandle.isEmpty()) {
         m_hasPendingConfigure = true;
         m_pendingConfigureSpecs = specs;
@@ -563,12 +695,18 @@ void PortalShortcuts::openShortcutConfiguration(const QVector<PortalBindSpec> &s
 void PortalShortcuts::onBindShortcutsResponse(uint response, const QVariantMap &results) {
     disconnectRequestResponse(m_bindShortcutsRequestPath, SLOT(onBindShortcutsResponse(uint,QVariantMap)));
     m_bindShortcutsRequestPath.clear();
+    const bool wasAutoBind = m_autoBindInFlight;
+    m_autoBindInFlight = false;
 
     if (response != 0) {
         if (response == 1) {
             emit portalError(tr("System shortcut configuration was canceled by the user."));
         } else {
-            emit portalError(tr("BindShortcuts failed (code %1).").arg(response));
+            const QString err = tr("BindShortcuts failed (code %1).").arg(response);
+            emit portalError(err);
+            if (!wasAutoBind) {
+                emit configureFallbackRequested(err);
+            }
         }
         return;
     }
@@ -598,14 +736,26 @@ void PortalShortcuts::onPortalShortcutsChanged(const QDBusObjectPath &sessionHan
     }
 }
 
+void PortalShortcuts::onPortalSessionClosed(const QVariantMap &details) {
+    Q_UNUSED(details);
+    if (!m_sessionActive)
+        return;
+
+    m_sessionActive = false;
+    deinit();
+    emit sessionReady(false, tr("XDG GlobalShortcuts session was closed by the portal."));
+}
+
 void PortalShortcuts::deinit() {
     m_initTimeoutTimer.stop();
+    cancelActiveWatchers();
     disconnectRequestResponse(m_createSessionRequestPath, SLOT(onCreateSessionResponse(uint,QVariantMap)));
     disconnectRequestResponse(m_listShortcutsRequestPath, SLOT(onListShortcutsResponse(uint,QVariantMap)));
     disconnectRequestResponse(m_bindShortcutsRequestPath, SLOT(onBindShortcutsResponse(uint,QVariantMap)));
     m_createSessionRequestPath.clear();
     m_listShortcutsRequestPath.clear();
     m_bindShortcutsRequestPath.clear();
+    disconnectSessionClosed();
 
     if (m_portalSignalsSubscribed) {
         m_bus.disconnect(
@@ -638,12 +788,15 @@ void PortalShortcuts::deinit() {
     m_sessionActive = false;
     m_shortcutsListed = false;
     m_autoBindAttempted = false;
+    m_autoBindInFlight = false;
     m_portalVersion = 0;
     m_sessionHandle.clear();
     m_boundShortcuts.clear();
     m_hasPendingConfigure = false;
     m_pendingConfigureSpecs.clear();
     m_pendingConfigureParentWindow.clear();
+    m_randomSuffix = randomAlnum(12);
+    m_handleCounter = 0;
 }
 
 } // namespace gsr

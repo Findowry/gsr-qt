@@ -71,33 +71,6 @@
          offset="1"
          id="stop22" />
     </linearGradient>
-    <filter
-       inkscape:label="In and Out"
-       inkscape:menu="Shadows and Glows"
-       inkscape:menu-tooltip="Inner colorized shadow, outer black shadow"
-       style="color-interpolation-filters:sRGB;"
-       id="filter18"
-       x="-0.48"
-       y="-0.4"
-       width="2.21"
-       height="2.0083333">
-      <feGaussianBlur
-         result="result0"
-         in="SourceAlpha"
-         stdDeviation="4"
-         id="feGaussianBlur18" />
-      <feOffset
-         dx="5"
-         dy="5"
-         result="result4"
-         id="feOffset18" />
-      <feComposite
-         in="SourceGraphic"
-         in2="result4"
-         operator="xor"
-         result="result3"
-         id="feComposite18" />
-    </filter>
     <linearGradient
        inkscape:collect="always"
        xlink:href="#linearGradient20"

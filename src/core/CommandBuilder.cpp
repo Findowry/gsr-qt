@@ -3,7 +3,6 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QLocale>
-#include <QProcess>
 #include <QRegularExpression>
 
 #include <algorithm>
@@ -17,27 +16,111 @@ QString sanitizePipeToken(QString value) {
     return value;
 }
 
-bool hasUnclosedQuotes(const QString &input) {
+bool parsePosixShellArgs(const QString &input, QStringList *tokensOut) {
+    QStringList tokens;
+    QString current;
+    bool hasToken = false;
     bool inSingle = false;
     bool inDouble = false;
     bool escaped = false;
 
-    for (const QChar ch : input) {
-        if (escaped) {
-            escaped = false;
+    for (qsizetype i = 0; i < input.size(); ++i) {
+        const QChar ch = input.at(i);
+
+        if (inSingle) {
+            if (ch == QLatin1Char('\'')) {
+                inSingle = false;
+            } else {
+                current.append(ch);
+            }
             continue;
         }
-        if (ch == QLatin1Char('\\') && !inSingle) {
+
+        if (escaped) {
+            if (inDouble) {
+                if (ch == QLatin1Char('"') || ch == QLatin1Char('\\') ||
+                    ch == QLatin1Char('$') || ch == QLatin1Char('`')) {
+                    current.append(ch);
+                } else if (ch != QLatin1Char('\n')) {
+                    current.append(QLatin1Char('\\'));
+                    current.append(ch);
+                }
+            } else if (ch != QLatin1Char('\n')) {
+                current.append(ch);
+            }
+            escaped = false;
+            hasToken = true;
+            continue;
+        }
+
+        if (ch == QLatin1Char('\\')) {
             escaped = true;
             continue;
         }
-        if (ch == QLatin1Char('\'') && !inDouble) {
-            inSingle = !inSingle;
-        } else if (ch == QLatin1Char('"') && !inSingle) {
-            inDouble = !inDouble;
+
+        if (inDouble) {
+            if (ch == QLatin1Char('"')) {
+                inDouble = false;
+            } else {
+                current.append(ch);
+            }
+            continue;
+        }
+
+        if (ch == QLatin1Char('\'')) {
+            inSingle = true;
+            hasToken = true;
+        } else if (ch == QLatin1Char('"')) {
+            inDouble = true;
+            hasToken = true;
+        } else if (ch.isSpace()) {
+            if (hasToken) {
+                tokens.append(current);
+                current.clear();
+                hasToken = false;
+            }
+        } else {
+            current.append(ch);
+            hasToken = true;
         }
     }
-    return inSingle || inDouble || escaped;
+
+    if (inSingle || inDouble || escaped) {
+        return false;
+    }
+
+    if (hasToken) {
+        tokens.append(current);
+    }
+
+    if (tokensOut) {
+        *tokensOut = std::move(tokens);
+    }
+    return true;
+}
+
+bool isManagedCliFlag(const QString &tok, QString *matchedFlagOut) {
+    static const QStringList kManagedFlags = {
+        QStringLiteral("-ipc"),
+        QStringLiteral("-o"),
+        QStringLiteral("-w"),
+        QStringLiteral("-r"),
+        QStringLiteral("-ro"),
+        QStringLiteral("-region"),
+        QStringLiteral("--info"),
+        QStringLiteral("-sc"),
+        QStringLiteral("-p"),
+    };
+
+    for (const QString &flag : kManagedFlags) {
+        if (tok == flag || tok.startsWith(flag + QLatin1Char('='))) {
+            if (matchedFlagOut) {
+                *matchedFlagOut = flag;
+            }
+            return true;
+        }
+    }
+    return false;
 }
 
 } // namespace
@@ -65,8 +148,16 @@ QString CommandBuilder::containerToExtension(const QString &container) {
 }
 
 bool CommandBuilder::isValidRegionGeometry(const QString &geometry) {
-    static const QRegularExpression regionRegex(QStringLiteral(R"(^\d+x\d+\+-?\d+\+-?\d+$)"));
-    return regionRegex.match(geometry.trimmed()).hasMatch();
+    static const QRegularExpression regionRegex(QStringLiteral(R"(^(\d+)x(\d+)\+-?\d+\+-?\d+$)"));
+    const QRegularExpressionMatch match = regionRegex.match(geometry.trimmed());
+    if (!match.hasMatch()) {
+        return false;
+    }
+    bool okW = false;
+    bool okH = false;
+    const int width = match.captured(1).toInt(&okW);
+    const int height = match.captured(2).toInt(&okH);
+    return okW && okH && width > 0 && height > 0;
 }
 
 bool CommandBuilder::validateExtraCliArgs(const QString &extraArgs,
@@ -79,18 +170,19 @@ bool CommandBuilder::validateExtraCliArgs(const QString &extraArgs,
         return true;
     }
 
-    if (hasUnclosedQuotes(trimmed)) {
+    QStringList tokens;
+    if (!parsePosixShellArgs(trimmed, &tokens)) {
         if (errorOut) {
             *errorOut = tr("Extra CLI arguments contain an unclosed quote or trailing escape.");
         }
         return false;
     }
 
-    const QStringList tokens = QProcess::splitCommand(trimmed);
     for (const QString &tok : tokens) {
-        if (tok == QLatin1String("-ipc") || tok == QLatin1String("-o") || tok == QLatin1String("-w")) {
+        QString matchedFlag;
+        if (isManagedCliFlag(tok, &matchedFlag)) {
             if (errorOut) {
-                *errorOut = tr("Extra CLI arguments cannot override managed flag '%1'.").arg(tok);
+                *errorOut = tr("Extra CLI arguments cannot override managed flag '%1'.").arg(matchedFlag);
             }
             return false;
         }
@@ -227,9 +319,13 @@ BuildResult CommandBuilder::build(const AppConfig &config,
             tr("Desktop portal capture does not support HDR; gpu-screen-recorder will downgrade to SDR."));
     }
 
-    const QString rawContainer = options.mode == RecordingMode::Normal
+    const QString rawContainer = (options.mode == RecordingMode::Normal
         ? config.recording.container
-        : config.replay.container;
+        : config.replay.container).trimmed();
+    if (!rawContainer.isEmpty() && !AppConfig::isAllowedContainer(rawContainer)) {
+        result.error = tr("Unsupported or invalid container format: '%1'.").arg(rawContainer);
+        return result;
+    }
     QString muxer = containerToMuxer(rawContainer.isEmpty() ? QStringLiteral("mkv") : rawContainer);
 
     if ((effectiveVideoCodec == QLatin1String("vp8") || effectiveVideoCodec == QLatin1String("vp9")) &&

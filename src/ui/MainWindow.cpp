@@ -505,6 +505,7 @@ QString MainWindow::resolvePortalParentWindow() const {
 
 void MainWindow::onInfoReady(const GsrCapabilities &caps) {
     m_caps = caps;
+    m_capsLoaded = true;
     m_suppressPreviewUpdate = true;
 
     const AppConfig current = collectConfigFromUi();
@@ -658,7 +659,7 @@ void MainWindow::onElapsedSecondsChanged(qint64 seconds) {
     } else if (st == RecorderController::State::Replaying) {
         m_replayTab->setElapsedText(formatted);
     }
-    m_tray->setState(st, seconds);
+    m_tray->setElapsedSeconds(seconds);
 }
 
 void MainWindow::onReplaySaved(const QString &filePath) {
@@ -723,9 +724,19 @@ void MainWindow::onLogMessage(const QString &line) {
 void MainWindow::onErrorOccurred(const QString &message) {
     appendLogLine(tr("ERROR: %1").arg(message));
     statusBar()->showMessage(message, 6000);
-    if (m_recorder->state() == RecorderController::State::Idle && !m_quitPending) {
-        QMessageBox::warning(this, tr("GSR Qt"), message);
-    }
+    QTimer::singleShot(0, this, [this, message]() {
+        if (m_recorder->state() != RecorderController::State::Idle || m_quitPending) {
+            return;
+        }
+        if (isVisible()) {
+            QMessageBox::warning(this, tr("GSR Qt"), message);
+        } else if (m_tray->isAvailable()) {
+            m_tray->showNotification(tr("GSR Qt"), message, true);
+        } else {
+            onShowWindowRequested();
+            QMessageBox::warning(this, tr("GSR Qt"), message);
+        }
+    });
 }
 
 void MainWindow::onPortalSessionReady(bool ok, const QString &error) {
@@ -882,7 +893,36 @@ void MainWindow::onImportConfig() {
         return;
     }
 
-    m_config = AppConfig::fromJson(doc.object());
+    const AppConfig imported = AppConfig::fromJson(doc.object());
+    QStringList securityItems;
+    if (!imported.advanced.postRecordScript.trimmed().isEmpty()) {
+        securityItems.append(tr("• Post-recording script (-sc): %1")
+                                 .arg(imported.advanced.postRecordScript.trimmed()));
+    }
+    if (!imported.advanced.plugins.isEmpty()) {
+        securityItems.append(tr("• Plugins (-p): %1")
+                                 .arg(imported.advanced.plugins.join(QStringLiteral(", "))));
+    }
+    if (!imported.advanced.extraCliArgs.trimmed().isEmpty()) {
+        securityItems.append(tr("• Extra CLI arguments: %1")
+                                 .arg(imported.advanced.extraCliArgs.trimmed()));
+    }
+    if (!securityItems.isEmpty()) {
+        const auto confirm = QMessageBox::warning(
+            this,
+            tr("Confirm Imported Settings"),
+            tr("This configuration file contains executable or custom command options:\n\n%1\n\n"
+               "Only import files from sources you trust. Continue importing?")
+                .arg(securityItems.join(QLatin1Char('\n'))),
+            QMessageBox::Yes | QMessageBox::No,
+            QMessageBox::No);
+        if (confirm != QMessageBox::Yes) {
+            statusBar()->showMessage(tr("Settings import canceled."), 3000);
+            return;
+        }
+    }
+
+    m_config = imported;
     m_logSplitterRatio = m_config.ui.logSplitterRatio;
     m_cliLogSplitterRatio = m_config.ui.cliLogSplitterRatio;
     applyConfigToUi(m_config);
@@ -1102,6 +1142,16 @@ void MainWindow::populateCaptureTargets(const QString &preferredTarget) {
     const QSignalBlocker blocker(m_targetCombo);
     m_targetCombo->clear();
 
+    if (!m_capsLoaded) {
+        if (!preferredTarget.isEmpty()) {
+            m_targetCombo->addItem(preferredTarget, preferredTarget);
+        } else {
+            m_targetCombo->addItem(tr("Detecting capture targets..."), QString());
+        }
+        m_targetCombo->setCurrentIndex(0);
+        return;
+    }
+
     for (const MonitorInfo &mon : m_caps.monitors) {
         const QString label = (mon.width > 0 && mon.height > 0)
             ? tr("Monitor %1 (%2×%3)").arg(mon.name).arg(mon.width).arg(mon.height)
@@ -1129,12 +1179,19 @@ void MainWindow::populateCaptureTargets(const QString &preferredTarget) {
     if (!preferredTarget.isEmpty()) {
         int idx = m_targetCombo->findData(preferredTarget);
         if (idx < 0) {
-            m_targetCombo->addItem(preferredTarget, preferredTarget);
-            idx = m_targetCombo->count() - 1;
+            if (preferredTarget == QLatin1String("portal") &&
+                !m_caps.supportsPortal &&
+                m_targetCombo->count() > 0) {
+                idx = 0;
+            } else {
+                m_targetCombo->addItem(preferredTarget, preferredTarget);
+                idx = m_targetCombo->count() - 1;
+            }
         }
         m_targetCombo->setCurrentIndex(idx);
-    } else if (m_targetCombo->count() == 0) {
-        m_targetCombo->addItem(tr("Desktop Portal (Wayland)"), QStringLiteral("portal"));
+    } else if (m_targetCombo->count() > 0) {
+        m_targetCombo->setCurrentIndex(0);
+    } else {
         m_targetCombo->addItem(QStringLiteral("screen"), QStringLiteral("screen"));
         m_targetCombo->setCurrentIndex(0);
     }
@@ -1264,9 +1321,14 @@ void MainWindow::updateLiveCliPreview() {
     const AppConfig cfg = collectConfigFromUi();
     updateReplayRamEstimate(cfg);
 
+    if (!m_capsLoaded && cfg.capture.target.isEmpty()) {
+        m_cliPreviewEdit->setPlainText(tr("Querying system capabilities..."));
+        return;
+    }
+
     BuildOptions opts;
     opts.mode = (m_tabs->currentIndex() == 1) ? RecordingMode::Replay : RecordingMode::Normal;
-    opts.ipcSocketPath = QStringLiteral("$XDG_RUNTIME_DIR/gsr-qt.sock");
+    opts.ipcSocketPath = RecorderController::previewIpcSocketPath();
 
     const BuildResult res = CommandBuilder::build(cfg, m_caps, opts);
     if (res.ok) {

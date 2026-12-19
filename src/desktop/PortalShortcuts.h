@@ -6,10 +6,13 @@
 #include <QList>
 #include <QMetaType>
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QTimer>
 #include <QVariantMap>
 #include <QVector>
+
+class QDBusPendingCallWatcher;
 
 namespace gsr {
 
@@ -62,7 +65,9 @@ public:
     [[nodiscard]] QString sessionHandle() const;
     [[nodiscard]] quint32 portalVersion() const;
     [[nodiscard]] bool hasBoundShortcuts() const;
+    [[nodiscard]] QString sessionTokenForTesting() const;
     void setInitTimeoutMsForTesting(int timeoutMs);
+    void simulatePendingInitForTesting(bool withPendingConfigure = false);
 
     void initialize();
     void listShortcuts();
@@ -89,14 +94,19 @@ private slots:
                              const QVariantMap &options);
     void onPortalShortcutsChanged(const QDBusObjectPath &sessionHandle,
                                   const gsr::PortalShortcutList &shortcuts);
+    void onPortalSessionClosed(const QVariantMap &details);
 
 private:
     [[nodiscard]] QString generateHandleToken();
     [[nodiscard]] QString generateSessionToken() const;
     void queryPortalVersion();
+    void trackWatcher(QDBusPendingCallWatcher *watcher);
+    void cancelActiveWatchers();
     bool connectRequestResponse(const QString &requestPath, const char *slotName);
     void disconnectRequestResponse(const QString &requestPath, const char *slotName);
     bool subscribePortalSignals();
+    bool subscribeSessionClosed();
+    void disconnectSessionClosed();
 
     QDBusConnection m_bus;
     QString m_randomSuffix;
@@ -108,11 +118,14 @@ private:
     bool m_initializing = false;
     bool m_sessionActive = false;
     bool m_portalSignalsSubscribed = false;
+    bool m_sessionClosedSubscribed = false;
     bool m_shortcutsListed = false;
     bool m_autoBindAttempted = false;
+    bool m_autoBindInFlight = false;
     quint32 m_portalVersion = 0;
     QString m_sessionHandle;
     QVector<PortalShortcutInfo> m_boundShortcuts;
+    QList<QPointer<QDBusPendingCallWatcher>> m_activeWatchers;
 
     QString m_createSessionRequestPath;
     QString m_listShortcutsRequestPath;

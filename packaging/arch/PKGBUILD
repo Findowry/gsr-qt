@@ -1,30 +1,31 @@
 # Maintainer: Findowry
 pkgname=gsr-qt
-pkgver=1.1.0
+pkgver=1.1.1
 pkgrel=1
 pkgdesc='Desktop Qt6 interface for GPU Screen Recorder'
-arch=('x86_64')
+arch=('x86_64' 'aarch64')
 url='https://github.com/Findowry/gsr-qt'
 license=('GPL-3.0-or-later')
-depends=('gpu-screen-recorder' 'qt6-base' 'qt6-svg')
+depends=('glibc' 'gcc-libs' 'gpu-screen-recorder' 'qt6-base' 'qt6-svg')
 makedepends=('cmake' 'ninja' 'qt6-tools')
-source=()
-sha256sums=()
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+# Run 'updpkgsums' after tagging v$pkgver on GitHub to replace 'SKIP' with the release SHA-256 checksum.
+sha256sums=('SKIP')
 
 build() {
-    local repo_root
-    repo_root="$(realpath "$startdir/../..")"
-    cmake -S "$repo_root" -B "$srcdir/build" \
+    cmake -S "$pkgname-$pkgver" -B build \
         -G Ninja \
-        -DCMAKE_BUILD_TYPE=Release \
-        -DCMAKE_INSTALL_PREFIX=/usr
-    cmake --build "$srcdir/build"
+        -DCMAKE_BUILD_TYPE=None \
+        -DCMAKE_INSTALL_PREFIX=/usr \
+        -DBUILD_TESTING=ON \
+        -Wno-dev
+    cmake --build build
 }
 
 check() {
-    ctest --test-dir "$srcdir/build" --output-on-failure
+    QT_QPA_PLATFORM=offscreen ctest --test-dir build --output-on-failure
 }
 
 package() {
-    DESTDIR="$pkgdir" cmake --install "$srcdir/build"
+    DESTDIR="$pkgdir" cmake --install build
 }

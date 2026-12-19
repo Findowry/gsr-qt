@@ -131,13 +131,18 @@ void TrayController::buildMenu() {
 }
 
 void TrayController::setState(RecorderController::State state, qint64 elapsedSeconds) {
+    m_elapsedSeconds = elapsedSeconds;
+    if (m_stateInitialized && m_currentState == state) {
+        updateTooltip();
+        return;
+    }
+
+    m_stateInitialized = true;
     m_currentState = state;
-    const QString timeStr = formatDuration(elapsedSeconds);
 
     switch (state) {
     case RecorderController::State::Idle:
         m_trayIcon->setIcon(m_idleIcon);
-        m_trayIcon->setToolTip(tr("GPU Screen Recorder Qt — Idle"));
         m_recordAction->setText(tr("Start Recording"));
         m_recordAction->setEnabled(true);
         m_pauseAction->setText(tr("Pause Recording"));
@@ -149,7 +154,6 @@ void TrayController::setState(RecorderController::State state, qint64 elapsedSec
 
     case RecorderController::State::Starting:
         m_trayIcon->setIcon(m_recordingIcon);
-        m_trayIcon->setToolTip(tr("GPU Screen Recorder Qt — Starting..."));
         m_recordAction->setEnabled(false);
         m_pauseAction->setEnabled(false);
         m_replayAction->setEnabled(false);
@@ -158,7 +162,6 @@ void TrayController::setState(RecorderController::State state, qint64 elapsedSec
 
     case RecorderController::State::Recording:
         m_trayIcon->setIcon(m_recordingIcon);
-        m_trayIcon->setToolTip(tr("GPU Screen Recorder Qt — Recording (%1)").arg(timeStr));
         m_recordAction->setText(tr("Stop Recording"));
         m_recordAction->setEnabled(true);
         m_pauseAction->setText(tr("Pause Recording"));
@@ -170,7 +173,6 @@ void TrayController::setState(RecorderController::State state, qint64 elapsedSec
 
     case RecorderController::State::Paused:
         m_trayIcon->setIcon(m_pausedIcon);
-        m_trayIcon->setToolTip(tr("GPU Screen Recorder Qt — Paused (%1)").arg(timeStr));
         m_recordAction->setText(tr("Stop Recording"));
         m_recordAction->setEnabled(true);
         m_pauseAction->setText(tr("Resume Recording"));
@@ -182,7 +184,6 @@ void TrayController::setState(RecorderController::State state, qint64 elapsedSec
 
     case RecorderController::State::Replaying:
         m_trayIcon->setIcon(m_recordingIcon);
-        m_trayIcon->setToolTip(tr("GPU Screen Recorder Qt — Replay Buffer (%1)").arg(timeStr));
         m_recordAction->setText(tr("Start Recording"));
         m_recordAction->setEnabled(false);
         m_pauseAction->setText(tr("Pause Recording"));
@@ -194,11 +195,47 @@ void TrayController::setState(RecorderController::State state, qint64 elapsedSec
 
     case RecorderController::State::Stopping:
         m_trayIcon->setIcon(m_pausedIcon);
-        m_trayIcon->setToolTip(tr("GPU Screen Recorder Qt — Stopping..."));
         m_recordAction->setEnabled(false);
         m_pauseAction->setEnabled(false);
         m_replayAction->setEnabled(false);
         m_saveReplayAction->setEnabled(false);
+        break;
+    }
+
+    updateTooltip();
+}
+
+void TrayController::setElapsedSeconds(qint64 elapsedSeconds) {
+    if (m_elapsedSeconds == elapsedSeconds) {
+        return;
+    }
+    m_elapsedSeconds = elapsedSeconds;
+    updateTooltip();
+}
+
+void TrayController::updateTooltip() {
+    if (!m_trayIcon)
+        return;
+
+    const QString timeStr = formatDuration(m_elapsedSeconds);
+    switch (m_currentState) {
+    case RecorderController::State::Idle:
+        m_trayIcon->setToolTip(tr("GPU Screen Recorder Qt — Idle"));
+        break;
+    case RecorderController::State::Starting:
+        m_trayIcon->setToolTip(tr("GPU Screen Recorder Qt — Starting..."));
+        break;
+    case RecorderController::State::Recording:
+        m_trayIcon->setToolTip(tr("GPU Screen Recorder Qt — Recording (%1)").arg(timeStr));
+        break;
+    case RecorderController::State::Paused:
+        m_trayIcon->setToolTip(tr("GPU Screen Recorder Qt — Paused (%1)").arg(timeStr));
+        break;
+    case RecorderController::State::Replaying:
+        m_trayIcon->setToolTip(tr("GPU Screen Recorder Qt — Replay Buffer (%1)").arg(timeStr));
+        break;
+    case RecorderController::State::Stopping:
+        m_trayIcon->setToolTip(tr("GPU Screen Recorder Qt — Stopping..."));
         break;
     }
 }

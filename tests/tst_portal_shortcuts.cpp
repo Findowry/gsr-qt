@@ -18,6 +18,7 @@ private slots:
     void requestPathPredictionSanitizesSender();
     void bindEntriesAndExtractionRoundTrip();
     void configureShortcutsEmitsFallbackWhenInactive();
+    void initTimeoutRecoversAndDeinitRotatesSessionToken();
     void dbusControlAdaptorExportsAndSignals();
     void autostartDesktopFileRoundTrip();
 };
@@ -72,6 +73,29 @@ void TestPortalShortcuts::configureShortcutsEmitsFallbackWhenInactive() {
     portal.configureShortcuts();
     QCOMPARE(fallbackSpy.count(), 1);
     QVERIFY(!fallbackSpy.takeFirst().at(0).toString().isEmpty());
+}
+
+void TestPortalShortcuts::initTimeoutRecoversAndDeinitRotatesSessionToken() {
+    gsr::PortalShortcuts portal;
+    const QString initialToken = portal.sessionTokenForTesting();
+    QVERIFY(!initialToken.isEmpty());
+
+    portal.setInitTimeoutMsForTesting(60);
+    QSignalSpy sessionSpy(&portal, &gsr::PortalShortcuts::sessionReady);
+    QSignalSpy errorSpy(&portal, &gsr::PortalShortcuts::portalError);
+    QSignalSpy fallbackSpy(&portal, &gsr::PortalShortcuts::configureFallbackRequested);
+
+    portal.simulatePendingInitForTesting(true);
+    QTRY_COMPARE_WITH_TIMEOUT(sessionSpy.count(), 1, 1000);
+    QCOMPARE(sessionSpy.first().at(0).toBool(), false);
+    QVERIFY(sessionSpy.first().at(1).toString().contains(QStringLiteral("timed out")));
+    QCOMPARE(errorSpy.count(), 1);
+    QCOMPARE(fallbackSpy.count(), 1);
+
+    portal.deinit();
+    const QString rotatedToken = portal.sessionTokenForTesting();
+    QVERIFY(!rotatedToken.isEmpty());
+    QVERIFY(rotatedToken != initialToken);
 }
 
 void TestPortalShortcuts::dbusControlAdaptorExportsAndSignals() {

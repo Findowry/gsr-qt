@@ -13,6 +13,7 @@ private slots:
     void jsonRoundTripSaveAndLoad();
     void corruptJsonFallsBackToDefaults();
     void outOfRangeValuesAreClamped();
+    void containerPathTraversalFallsBackToSafeDefault();
     void languageResolutionHandlesSystemAndManualChoices();
 };
 
@@ -190,6 +191,27 @@ void TestAppConfig::outOfRangeValuesAreClamped() {
     QCOMPARE(clampedLow.ui.windowWidth, 480);
     QCOMPARE(clampedLow.ui.windowHeight, 400);
     QCOMPARE(clampedLow.ui.language, QStringLiteral("system"));
+}
+
+void TestAppConfig::containerPathTraversalFallsBackToSafeDefault() {
+    QJsonObject recObj;
+    recObj.insert(QStringLiteral("container"), QStringLiteral("mkv/../../../../tmp/evil"));
+
+    QJsonObject repObj;
+    repObj.insert(QStringLiteral("container"), QStringLiteral("../mp4"));
+
+    QJsonObject root;
+    root.insert(QStringLiteral("recording"), recObj);
+    root.insert(QStringLiteral("replay"), repObj);
+
+    const gsr::AppConfig cfg = gsr::AppConfig::fromJson(root);
+    QCOMPARE(cfg.recording.container, QStringLiteral("mkv"));
+    QCOMPARE(cfg.replay.container, QStringLiteral("mkv"));
+
+    QVERIFY(!gsr::AppConfig::isAllowedContainer(QStringLiteral("mkv/../../../../tmp/evil")));
+    QVERIFY(!gsr::AppConfig::isAllowedContainer(QStringLiteral("whip")));
+    QVERIFY(gsr::AppConfig::isAllowedContainer(QStringLiteral("MP4")));
+    QCOMPARE(gsr::AppConfig::sanitizeContainer(QStringLiteral("MP4")), QStringLiteral("mp4"));
 }
 
 void TestAppConfig::languageResolutionHandlesSystemAndManualChoices() {

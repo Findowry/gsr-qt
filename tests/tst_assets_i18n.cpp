@@ -38,6 +38,13 @@ void TestAssetsI18n::traySvgIconsAreValid() {
     };
 
     for (const QString &path : paths) {
+        QFile svgFile(path);
+        QVERIFY2(svgFile.open(QIODevice::ReadOnly | QIODevice::Text),
+                 qPrintable(QStringLiteral("Failed to open tray SVG: ") + path));
+        const QString content = QString::fromUtf8(svgFile.readAll());
+        QVERIFY2(!content.contains(QStringLiteral("<filter")),
+                 qPrintable(QStringLiteral("Tray SVG must not contain QtSvg-incompatible <filter: ") + path));
+
         QSvgRenderer renderer(path);
         QVERIFY2(renderer.isValid(), qPrintable(QStringLiteral("Invalid tray SVG: ") + path));
         QVERIFY(!renderer.defaultSize().isEmpty());

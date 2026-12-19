@@ -118,6 +118,7 @@ private:
     bool m_quitPending = false;
     bool m_suppressPreviewUpdate = false;
     bool m_splitterApplied = false;
+    bool m_capsLoaded = false;
     bool m_dbusRegistered = false;
     QString m_dbusErrorMessage;
     double m_logSplitterRatio = 0.78;

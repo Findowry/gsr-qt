@@ -131,6 +131,10 @@ struct AppConfig {
     [[nodiscard]] static QString resolveLanguageCode(
         const QString &configuredLanguage,
         QLocale::Language systemLanguage = QLocale::system().language());
+    [[nodiscard]] static bool isAllowedContainer(const QString &container);
+    [[nodiscard]] static QString sanitizeContainer(
+        const QString &container,
+        const QString &fallback = QStringLiteral("mkv"));
 
     [[nodiscard]] QJsonObject toJson() const;
     [[nodiscard]] static AppConfig fromJson(const QJsonObject &root);

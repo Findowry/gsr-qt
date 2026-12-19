@@ -22,6 +22,9 @@ private slots:
     void ipcOversizedReplyIsRejected();
     void ipcStopDeferredReplyAndProcessExit();
     void signalFallbackStopsChildWhenSocketUnavailable();
+    void crossSessionIpcCallbackDoesNotAffectNewSession();
+    void stopDuringStartingDoesNotRevertToRecording();
+    void stopEscalatesFromSigintToSigtermToSigkill();
     void replayStdoutDeduplicationAndParallelDirClassification();
     void decodeExitCodesMatchCoreCli();
 };
@@ -315,6 +318,184 @@ void TestRecorderController::signalFallbackStopsChildWhenSocketUnavailable() {
     const QList<QVariant> result = finishedSpy.takeFirst();
     QVERIFY2(result.at(1).toBool(), qPrintable(result.at(2).toString()));
     QCOMPARE(controller.state(), gsr::RecorderController::State::Idle);
+}
+
+void TestRecorderController::crossSessionIpcCallbackDoesNotAffectNewSession() {
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString sockPath = tempDir.filePath(QStringLiteral("stall.sock"));
+    const QString exitFlag1 = tempDir.filePath(QStringLiteral("exit1.flag"));
+    const QString exitFlag2 = tempDir.filePath(QStringLiteral("exit2.flag"));
+    const QString script1Path = tempDir.filePath(QStringLiteral("mock_s1.sh"));
+    const QString script2Path = tempDir.filePath(QStringLiteral("mock_s2.sh"));
+
+    auto writeMockScript = [](const QString &path, const QString &flagFile) {
+        QFile f(path);
+        if (!f.open(QIODevice::WriteOnly))
+            return false;
+        f.write(QStringLiteral(
+            "#!/bin/sh\n"
+            "trap 'exit 0' INT TERM\n"
+            "while [ ! -f \"%1\" ]; do sleep 0.03; done\n"
+            "exit 0\n").arg(flagFile).toUtf8());
+        f.close();
+        return f.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+    };
+    QVERIFY(writeMockScript(script1Path, exitFlag1));
+    QVERIFY(writeMockScript(script2Path, exitFlag2));
+
+    // Mock IPC server accepts connections but never replies (forces IPC timeout)
+    QLocalServer server;
+    QVERIFY(server.listen(sockPath));
+    QList<QLocalSocket *> serverClients;
+    connect(&server, &QLocalServer::newConnection, this, [&]() {
+        while (server.hasPendingConnections()) {
+            serverClients.append(server.nextPendingConnection());
+        }
+    });
+
+    gsr::RecorderController controller;
+    controller.setBinaryPath(script1Path);
+    controller.setIpcSocketPathForTesting(sockPath);
+    controller.setIpcTimeoutMsForTesting(250);
+
+    gsr::GsrCapabilities caps;
+    gsr::AppConfig cfg = gsr::AppConfig::createDefault();
+    cfg.capture.target = QStringLiteral("HDMI-A-1");
+    cfg.recording.outputDir = tempDir.filePath(QStringLiteral("videos"));
+
+    QSignalSpy finishedSpy(&controller, &gsr::RecorderController::recordingFinished);
+    QVERIFY(controller.start(cfg, caps, gsr::RecordingMode::Normal));
+    QTRY_COMPARE(controller.state(), gsr::RecorderController::State::Recording);
+
+    // Issue stop on session 1 (IPC hangs), then let session 1 exit before IPC timeout
+    controller.stop();
+    QCOMPARE(controller.state(), gsr::RecorderController::State::Stopping);
+    {
+        QFile f(exitFlag1);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("done");
+        f.close();
+    }
+    QTRY_COMPARE(finishedSpy.count(), 1);
+    QCOMPARE(controller.state(), gsr::RecorderController::State::Idle);
+
+    // Immediately start session 2 and ensure stale session 1 IPC timeout cannot kill it
+    controller.setBinaryPath(script2Path);
+    QVERIFY(controller.start(cfg, caps, gsr::RecordingMode::Normal));
+    QTRY_COMPARE(controller.state(), gsr::RecorderController::State::Recording);
+
+    QTest::qWait(400);
+    QCOMPARE(controller.state(), gsr::RecorderController::State::Recording);
+    QCOMPARE(finishedSpy.count(), 1);
+
+    // Cleanly terminate session 2
+    {
+        QFile f(exitFlag2);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("done");
+        f.close();
+    }
+    QTRY_COMPARE(finishedSpy.count(), 2);
+    QCOMPARE(controller.state(), gsr::RecorderController::State::Idle);
+}
+
+void TestRecorderController::stopDuringStartingDoesNotRevertToRecording() {
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString scriptPath = tempDir.filePath(QStringLiteral("mock_start_stop.sh"));
+
+    QFile script(scriptPath);
+    QVERIFY(script.open(QIODevice::WriteOnly));
+    script.write(
+        "#!/bin/sh\n"
+        "trap 'exit 0' INT TERM\n"
+        "while true; do sleep 0.05; done\n");
+    script.close();
+    QVERIFY(script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+
+    gsr::RecorderController controller;
+    controller.setBinaryPath(scriptPath);
+    controller.setIpcSocketPathForTesting(tempDir.filePath(QStringLiteral("missing.sock")));
+    controller.setIpcTimeoutMsForTesting(60);
+    controller.setStopEscalationIntervalsForTesting(120, 120);
+
+    gsr::GsrCapabilities caps;
+    gsr::AppConfig cfg = gsr::AppConfig::createDefault();
+    cfg.capture.target = QStringLiteral("HDMI-A-1");
+    cfg.recording.outputDir = tempDir.filePath(QStringLiteral("videos"));
+
+    QList<gsr::RecorderController::State> observedStates;
+    connect(&controller, &gsr::RecorderController::stateChanged, this,
+            [&observedStates](gsr::RecorderController::State st) {
+                observedStates.append(st);
+            });
+    QSignalSpy finishedSpy(&controller, &gsr::RecorderController::recordingFinished);
+
+    QVERIFY(controller.start(cfg, caps, gsr::RecordingMode::Normal));
+    QCOMPARE(controller.state(), gsr::RecorderController::State::Starting);
+    controller.stop();
+    QCOMPARE(controller.state(), gsr::RecorderController::State::Stopping);
+
+    QTRY_COMPARE_WITH_TIMEOUT(finishedSpy.count(), 1, 3000);
+    QCOMPARE(controller.state(), gsr::RecorderController::State::Idle);
+    QVERIFY(!observedStates.contains(gsr::RecorderController::State::Recording));
+}
+
+void TestRecorderController::stopEscalatesFromSigintToSigtermToSigkill() {
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString scriptPath = tempDir.filePath(QStringLiteral("mock_stubborn.sh"));
+
+    QFile script(scriptPath);
+    QVERIFY(script.open(QIODevice::WriteOnly));
+    script.write(
+        "#!/bin/sh\n"
+        "trap '' INT TERM\n"
+        "printf 'READY\\n'\n"
+        "while true; do sleep 0.05; done\n");
+    script.close();
+    QVERIFY(script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+
+    gsr::RecorderController controller;
+    controller.setBinaryPath(scriptPath);
+    controller.setIpcSocketPathForTesting(tempDir.filePath(QStringLiteral("missing.sock")));
+    controller.setIpcTimeoutMsForTesting(60);
+    controller.setStopEscalationIntervalsForTesting(120, 120);
+
+    gsr::GsrCapabilities caps;
+    gsr::AppConfig cfg = gsr::AppConfig::createDefault();
+    cfg.capture.target = QStringLiteral("HDMI-A-1");
+    cfg.recording.outputDir = tempDir.filePath(QStringLiteral("videos"));
+
+    QSignalSpy logSpy(&controller, &gsr::RecorderController::logMessage);
+    QSignalSpy finishedSpy(&controller, &gsr::RecorderController::recordingFinished);
+
+    QVERIFY(controller.start(cfg, caps, gsr::RecordingMode::Normal));
+    QTRY_COMPARE(controller.state(), gsr::RecorderController::State::Recording);
+    QTRY_VERIFY([&]() {
+        for (const QList<QVariant> &entry : logSpy) {
+            if (entry.at(0).toString() == QLatin1String("READY"))
+                return true;
+        }
+        return false;
+    }());
+
+    controller.stop();
+    QTRY_COMPARE_WITH_TIMEOUT(finishedSpy.count(), 1, 3000);
+    QCOMPARE(controller.state(), gsr::RecorderController::State::Idle);
+
+    bool sawSigtermLog = false;
+    bool sawSigkillLog = false;
+    for (const QList<QVariant> &entry : logSpy) {
+        const QString line = entry.at(0).toString();
+        if (line.contains(QStringLiteral("SIGTERM")))
+            sawSigtermLog = true;
+        if (line.contains(QStringLiteral("SIGKILL")))
+            sawSigkillLog = true;
+    }
+    QVERIFY(sawSigtermLog);
+    QVERIFY(sawSigkillLog);
 }
 
 void TestRecorderController::replayStdoutDeduplicationAndParallelDirClassification() {

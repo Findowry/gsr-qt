@@ -4,8 +4,10 @@
 #include "CommandBuilder.h"
 #include "GsrInfo.h"
 
+#include <QByteArray>
 #include <QElapsedTimer>
 #include <QJsonObject>
+#include <QList>
 #include <QObject>
 #include <QPointer>
 #include <QProcess>
@@ -16,6 +18,8 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+
+class QLocalSocket;
 
 namespace gsr {
 
@@ -50,6 +54,7 @@ public:
     void setBinaryPath(const QString &binaryPath);
     void setIpcSocketPathForTesting(const QString &socketPath);
     void setIpcTimeoutMsForTesting(int timeoutMs);
+    void setStopEscalationIntervalsForTesting(int sigtermMs, int sigkillMs);
 
     bool start(const AppConfig &config, const GsrCapabilities &caps, RecordingMode mode);
     void stop();
@@ -60,6 +65,7 @@ public:
     void checkStatus();
 
     [[nodiscard]] static QString decodeExitCode(int exitCode);
+    [[nodiscard]] static QString previewIpcSocketPath();
 
     void sendIpcCommand(const QString &name,
                         const QJsonValue &data,
@@ -87,11 +93,20 @@ private slots:
     void onElapsedTimerTick();
 
 private:
+    enum class StopEscalationStage {
+        None,
+        WaitingSigint,
+        WaitingSigterm
+    };
+
     [[nodiscard]] QString generateIpcSocketPath();
     [[nodiscard]] QString activeIpcSocketPath() const;
     [[nodiscard]] bool isInsideParallelDir(const QString &filePath) const;
     bool markPathHandledIfNew(const QString &filePath);
     void resetInFlightFlags();
+    void abortActiveIpcSockets();
+    void stopEscalationTimers();
+    void startStopEscalation(StopEscalationStage stage);
     void setState(State newState);
     void resetTiming();
     void updatePausedTiming(bool paused);
@@ -104,29 +119,35 @@ private:
     QString m_customTestSocketPath;
     QString m_ipcSocketPath;
     int m_ipcImmediateTimeoutMs = 5000;
+    int m_ipcStopTimeoutMs = 4000;
     int m_ipcDeferredTimeoutMs = 30000;
+    int m_sigtermEscalationMs = 4000;
+    int m_sigkillEscalationMs = 2000;
 
     QPointer<QProcess> m_process;
+    QList<QPointer<QLocalSocket>> m_activeIpcSockets;
     QTimer m_elapsedTimerTick;
     QTimer m_stopEscalationTimer;
+    StopEscalationStage m_stopEscalationStage = StopEscalationStage::None;
     QElapsedTimer m_segmentTimer;
     qint64 m_pausedAccumulatedMs = 0;
 
+    quint64 m_sessionGen = 0;
     State m_state = State::Idle;
     RecordingMode m_mode = RecordingMode::Normal;
     QString m_expectedOutputPath;
     QString m_parallelRecordDir;
     QString m_lastSavedFilePath;
     QStringList m_handledSavedPaths;
-    QString m_stdoutBuffer;
-    QString m_stderrBuffer;
-    bool m_stopRequestedByUser = false;
+    QByteArray m_stdoutBuffer;
+    QByteArray m_stderrBuffer;
     bool m_parallelRecordingActive = false;
     bool m_hasParallelRecordDir = false;
 
     bool m_stopInFlight = false;
     bool m_pauseInFlight = false;
     bool m_replaySaveInFlight = false;
+    bool m_replayStdoutSeenDuringSave = false;
     bool m_parallelToggleInFlight = false;
 
     std::int64_t m_nextRequestId = 1;
