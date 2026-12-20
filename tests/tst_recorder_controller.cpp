@@ -25,6 +25,7 @@ private slots:
     void crossSessionIpcCallbackDoesNotAffectNewSession();
     void stopDuringStartingDoesNotRevertToRecording();
     void stopEscalatesFromSigintToSigtermToSigkill();
+    void repeatedStopDuringStoppingDoesNotResetEscalation();
     void replayStdoutDeduplicationAndParallelDirClassification();
     void decodeExitCodesMatchCoreCli();
 };
@@ -496,6 +497,78 @@ void TestRecorderController::stopEscalatesFromSigintToSigtermToSigkill() {
     }
     QVERIFY(sawSigtermLog);
     QVERIFY(sawSigkillLog);
+}
+
+void TestRecorderController::repeatedStopDuringStoppingDoesNotResetEscalation() {
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString scriptPath = tempDir.filePath(QStringLiteral("mock_stubborn_repeat.sh"));
+
+    QFile script(scriptPath);
+    QVERIFY(script.open(QIODevice::WriteOnly));
+    script.write(
+        "#!/bin/sh\n"
+        "trap '' INT TERM\n"
+        "printf 'READY\\n'\n"
+        "while true; do sleep 0.05; done\n");
+    script.close();
+    QVERIFY(script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+
+    gsr::RecorderController controller;
+    controller.setBinaryPath(scriptPath);
+    controller.setIpcSocketPathForTesting(tempDir.filePath(QStringLiteral("missing.sock")));
+    controller.setIpcTimeoutMsForTesting(60);
+    controller.setStopEscalationIntervalsForTesting(120, 250);
+
+    gsr::GsrCapabilities caps;
+    gsr::AppConfig cfg = gsr::AppConfig::createDefault();
+    cfg.capture.target = QStringLiteral("HDMI-A-1");
+    cfg.recording.outputDir = tempDir.filePath(QStringLiteral("videos"));
+
+    QSignalSpy logSpy(&controller, &gsr::RecorderController::logMessage);
+    QSignalSpy finishedSpy(&controller, &gsr::RecorderController::recordingFinished);
+
+    QVERIFY(controller.start(cfg, caps, gsr::RecordingMode::Normal));
+    QTRY_COMPARE(controller.state(), gsr::RecorderController::State::Recording);
+    QTRY_VERIFY([&]() {
+        for (const QList<QVariant> &entry : logSpy) {
+            if (entry.at(0).toString() == QLatin1String("READY"))
+                return true;
+        }
+        return false;
+    }());
+
+    controller.stop();
+    QTRY_VERIFY_WITH_TIMEOUT([&]() {
+        for (const QList<QVariant> &entry : logSpy) {
+            if (entry.at(0).toString().contains(QStringLiteral("SIGTERM")))
+                return true;
+        }
+        return false;
+    }(), 2000);
+
+    QCOMPARE(controller.state(), gsr::RecorderController::State::Stopping);
+    // Second stop() while in WaitingSigterm must be a no-op and never reset to WaitingSigint
+    controller.stop();
+
+    QTRY_COMPARE_WITH_TIMEOUT(finishedSpy.count(), 1, 3000);
+    QCOMPARE(controller.state(), gsr::RecorderController::State::Idle);
+
+    int ipcFailCount = 0;
+    int sigtermCount = 0;
+    int sigkillCount = 0;
+    for (const QList<QVariant> &entry : logSpy) {
+        const QString line = entry.at(0).toString();
+        if (line.contains(QStringLiteral("IPC stop failed")))
+            ++ipcFailCount;
+        if (line.contains(QStringLiteral("escalating to SIGTERM")))
+            ++sigtermCount;
+        if (line.contains(QStringLiteral("SIGKILL")))
+            ++sigkillCount;
+    }
+    QCOMPARE(ipcFailCount, 1);
+    QCOMPARE(sigtermCount, 1);
+    QCOMPARE(sigkillCount, 1);
 }
 
 void TestRecorderController::replayStdoutDeduplicationAndParallelDirClassification() {

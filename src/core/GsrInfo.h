@@ -48,6 +48,7 @@ struct AudioDevice {
 };
 
 struct GsrCapabilities {
+    bool capabilitiesLoaded = false;
     DisplayServer displayServer = DisplayServer::Unknown;
     bool supportsAppAudio = false;
     bool isSteamDeck = false;

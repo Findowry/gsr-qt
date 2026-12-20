@@ -37,6 +37,7 @@ signals:
     void saveReplayRequested();
     void checkIpcStatusRequested();
     void quitRequested();
+    void trayUnavailable();
 
 private slots:
     void onTrayActivated(QSystemTrayIcon::ActivationReason reason);

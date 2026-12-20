@@ -57,6 +57,28 @@ namespace gsr {
     return parts.join(QLatin1Char(' '));
 }
 
+[[nodiscard]] inline QString formatRedactedShellCommand(const QString &program, const QStringList &arguments) {
+    QStringList redacted;
+    redacted.reserve(arguments.size());
+    bool maskNext = false;
+    for (const QString &arg : arguments) {
+        if (maskNext) {
+            redacted.append(QStringLiteral("***"));
+            maskNext = false;
+            continue;
+        }
+        if (arg == QLatin1String("-auth")) {
+            redacted.append(arg);
+            maskNext = true;
+        } else if (arg.startsWith(QLatin1String("-auth="))) {
+            redacted.append(QStringLiteral("-auth=***"));
+        } else {
+            redacted.append(arg);
+        }
+    }
+    return formatShellCommand(program, redacted);
+}
+
 struct ReplayRamEstimate {
     bool usesDisk = false;
     bool exact = false;

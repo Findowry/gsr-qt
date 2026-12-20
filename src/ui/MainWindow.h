@@ -119,8 +119,10 @@ private:
     bool m_suppressPreviewUpdate = false;
     bool m_splitterApplied = false;
     bool m_capsLoaded = false;
+    bool m_startedMinimized = false;
     bool m_dbusRegistered = false;
     QString m_dbusErrorMessage;
+    QString m_lastFinishedErrorNotified;
     double m_logSplitterRatio = 0.78;
     double m_cliLogSplitterRatio = 0.28;
     QTimer m_quitTimeoutTimer;

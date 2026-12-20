@@ -69,7 +69,8 @@ MainWindow::MainWindow(bool startMinimized, QWidget *parent)
     , m_recorder(new RecorderController(this))
     , m_tray(new TrayController(this))
     , m_dbusAdaptor(new DbusControlAdaptor(this))
-    , m_portalShortcuts(new PortalShortcuts(this)) {
+    , m_portalShortcuts(new PortalShortcuts(this))
+    , m_startedMinimized(startMinimized) {
     setWindowTitle(tr("GSR Qt"));
     setWindowIcon(QIcon::fromTheme(
         QStringLiteral("gsr-qt"),
@@ -218,7 +219,9 @@ MainWindow::MainWindow(bool startMinimized, QWidget *parent)
     connect(m_recorder, &RecorderController::recordingFinished, this, &MainWindow::onRecordingFinished);
     connect(m_recorder, &RecorderController::statusChecked, this, &MainWindow::onStatusChecked);
     connect(m_recorder, &RecorderController::logMessage, this, &MainWindow::onLogMessage);
-    connect(m_recorder, &RecorderController::warningMessage, this, &MainWindow::onLogMessage);
+    connect(m_recorder, &RecorderController::warningMessage, this, [this](const QString &warn) {
+        appendLogLine(tr("Warning: %1").arg(warn));
+    });
     connect(m_recorder, &RecorderController::errorOccurred, this, &MainWindow::onErrorOccurred);
 
     connect(m_tray, &TrayController::toggleWindowRequested, this, &MainWindow::onToggleWindowRequested);
@@ -228,6 +231,12 @@ MainWindow::MainWindow(bool startMinimized, QWidget *parent)
     connect(m_tray, &TrayController::saveReplayRequested, this, [this]() { onSaveReplay(0); });
     connect(m_tray, &TrayController::checkIpcStatusRequested, m_recorder, &RecorderController::checkStatus);
     connect(m_tray, &TrayController::quitRequested, this, &MainWindow::onQuitRequested);
+    connect(m_tray, &TrayController::trayUnavailable, this, [this]() {
+        if (m_startedMinimized && !isVisible()) {
+            onShowWindowRequested();
+            statusBar()->showMessage(tr("System tray unavailable; showing main window."), 5000);
+        }
+    });
 
     connect(m_dbusAdaptor, &DbusControlAdaptor::showWindowRequested,
             this, &MainWindow::onShowWindowRequested);
@@ -464,6 +473,10 @@ void MainWindow::closeEvent(QCloseEvent *event) {
         return;
     }
     event->accept();
+    if (!m_explicitQuit) {
+        m_explicitQuit = true;
+        qApp->quit();
+    }
 }
 
 void MainWindow::confirmAndBeginQuit() {
@@ -539,6 +552,9 @@ void MainWindow::onInfoReady(const GsrCapabilities &caps) {
 void MainWindow::onInfoFailed(int exitCode, const QString &error) {
     m_systemBadgeLabel->setText(tr("CLI Error (%1)").arg(exitCode));
     appendLogLine(tr("Info error (%1): %2").arg(exitCode).arg(error));
+    if (!m_capsLoaded) {
+        appendLogLine(tr("Warning: System capability query failed; using fallback defaults until refresh succeeds."));
+    }
     statusBar()->showMessage(error, 6000);
 }
 
@@ -560,6 +576,7 @@ void MainWindow::onStartStopRecording() {
         return;
     }
 
+    m_lastFinishedErrorNotified.clear();
     const AppConfig cfg = collectConfigFromUi();
     if (m_recorder->start(cfg, m_caps, RecordingMode::Normal)) {
         m_config = cfg;
@@ -588,6 +605,7 @@ void MainWindow::onStartStopReplay() {
         return;
     }
 
+    m_lastFinishedErrorNotified.clear();
     const AppConfig cfg = collectConfigFromUi();
     if (m_recorder->start(cfg, m_caps, RecordingMode::Replay)) {
         m_config = cfg;
@@ -690,6 +708,7 @@ void MainWindow::onRecordingFinished(const QString &filePath, bool success, cons
     statusBar()->showMessage(message, 6000);
 
     if (!success) {
+        m_lastFinishedErrorNotified = message;
         m_tray->showNotification(tr("GSR Qt"), message, true);
     } else if (m_recorder->currentMode() == RecordingMode::Normal) {
         if (m_advancedTab->notifyOnSaved()) {
@@ -725,13 +744,20 @@ void MainWindow::onErrorOccurred(const QString &message) {
     appendLogLine(tr("ERROR: %1").arg(message));
     statusBar()->showMessage(message, 6000);
     QTimer::singleShot(0, this, [this, message]() {
+        const bool alreadyNotified = (!m_lastFinishedErrorNotified.isEmpty() &&
+                                      m_lastFinishedErrorNotified == message);
+        if (alreadyNotified) {
+            m_lastFinishedErrorNotified.clear();
+        }
         if (m_recorder->state() != RecorderController::State::Idle || m_quitPending) {
             return;
         }
         if (isVisible()) {
             QMessageBox::warning(this, tr("GSR Qt"), message);
         } else if (m_tray->isAvailable()) {
-            m_tray->showNotification(tr("GSR Qt"), message, true);
+            if (!alreadyNotified) {
+                m_tray->showNotification(tr("GSR Qt"), message, true);
+            }
         } else {
             onShowWindowRequested();
             QMessageBox::warning(this, tr("GSR Qt"), message);
@@ -895,6 +921,10 @@ void MainWindow::onImportConfig() {
 
     const AppConfig imported = AppConfig::fromJson(doc.object());
     QStringList securityItems;
+    if (!imported.capture.portalSessionTokenPath.trimmed().isEmpty()) {
+        securityItems.append(tr("• Portal session token path (-portal-session-token-filepath): %1")
+                                 .arg(imported.capture.portalSessionTokenPath.trimmed()));
+    }
     if (!imported.advanced.postRecordScript.trimmed().isEmpty()) {
         securityItems.append(tr("• Post-recording script (-sc): %1")
                                  .arg(imported.advanced.postRecordScript.trimmed()));
@@ -1332,7 +1362,7 @@ void MainWindow::updateLiveCliPreview() {
 
     const BuildResult res = CommandBuilder::build(cfg, m_caps, opts);
     if (res.ok) {
-        m_cliPreviewEdit->setPlainText(formatShellCommand(QStringLiteral("gpu-screen-recorder"), res.arguments));
+        m_cliPreviewEdit->setPlainText(formatRedactedShellCommand(QStringLiteral("gpu-screen-recorder"), res.arguments));
     } else {
         m_cliPreviewEdit->setPlainText(tr("[Invalid setting] %1").arg(res.error));
     }

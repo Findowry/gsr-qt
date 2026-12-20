@@ -100,6 +100,13 @@ bool parsePosixShellArgs(const QString &input, QStringList *tokensOut) {
 }
 
 bool isManagedCliFlag(const QString &tok, QString *matchedFlagOut) {
+    if (tok.startsWith(QLatin1String("--list-"))) {
+        if (matchedFlagOut) {
+            *matchedFlagOut = tok;
+        }
+        return true;
+    }
+
     static const QStringList kManagedFlags = {
         QStringLiteral("-ipc"),
         QStringLiteral("-o"),
@@ -107,7 +114,11 @@ bool isManagedCliFlag(const QString &tok, QString *matchedFlagOut) {
         QStringLiteral("-r"),
         QStringLiteral("-ro"),
         QStringLiteral("-region"),
+        QStringLiteral("-portal-session-token-filepath"),
         QStringLiteral("--info"),
+        QStringLiteral("--help"),
+        QStringLiteral("-h"),
+        QStringLiteral("--version"),
         QStringLiteral("-sc"),
         QStringLiteral("-p"),
     };
@@ -450,11 +461,31 @@ BuildResult CommandBuilder::build(const AppConfig &config,
          << QStringLiteral("-tune") << tune
          << QStringLiteral("-keyint") << QString::number(keyint, 'g', 4);
 
+    const bool allowAppAudio = caps.capabilitiesLoaded ? caps.supportsAppAudio : true;
+    bool excludedAppAudio = false;
     for (const AudioTrackConfig &track : config.audio.tracks) {
-        const QString trackArg = formatAudioTrackArg(track, caps.supportsAppAudio);
+        if (!allowAppAudio) {
+            if (track.invertAppAudio) {
+                excludedAppAudio = true;
+            } else {
+                for (const AudioInputSource &src : track.sources) {
+                    if ((src.type == AudioInputSource::Type::Application ||
+                         src.type == AudioInputSource::Type::CustomApplication) &&
+                        !src.value.trimmed().isEmpty()) {
+                        excludedAppAudio = true;
+                        break;
+                    }
+                }
+            }
+        }
+        const QString trackArg = formatAudioTrackArg(track, allowAppAudio);
         if (!trackArg.isEmpty()) {
             args << QStringLiteral("-a") << trackArg;
         }
+    }
+    if (excludedAppAudio) {
+        result.warnings.append(
+            tr("Application audio capture is not supported on this system; application audio sources were excluded."));
     }
 
     const QString audioCodec = config.audio.codec.trimmed().isEmpty()

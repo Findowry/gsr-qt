@@ -328,6 +328,7 @@ void GsrInfoParser::queryAll() {
 
 GsrCapabilities GsrInfoParser::parseInfoOutput(const QString &stdoutText) {
     GsrCapabilities caps;
+    caps.capabilitiesLoaded = true;
     InfoSection section = InfoSection::Unknown;
 
     static const QRegularExpression v4l2Regex(

@@ -17,6 +17,7 @@ private slots:
     void replayBufferWithFullAdvancedOptions();
     void softwareEncoderAndContainerMapping();
     void multiTrackAudioFormatting();
+    void unloadedCapabilitiesPreservePipeWireAppAudio();
     void warningsForFlacYuv444AndPortalHdr();
     void validationRejectsInvalidInputs();
     void hardeningValidationForContainerPosixArgsAndZeroRegion();
@@ -231,6 +232,42 @@ void TestCommandBuilder::multiTrackAudioFormatting() {
     QCOMPARE(audioFlags[1], QStringLiteral("app-inverse:"));
 }
 
+void TestCommandBuilder::unloadedCapabilitiesPreservePipeWireAppAudio() {
+    const gsr::GsrCapabilities unloadedCaps; // Before --info finishes
+    gsr::AppConfig cfg = gsr::AppConfig::createDefault();
+    cfg.capture.target = QStringLiteral("HDMI-A-1");
+    cfg.recording.outputDir = QStringLiteral("/tmp/out");
+    cfg.audio.tracks.clear();
+
+    gsr::AudioTrackConfig appTrack;
+    appTrack.sources.append({gsr::AudioInputSource::Type::Application, QStringLiteral("Firefox")});
+
+    gsr::AudioTrackConfig invTrack;
+    invTrack.invertAppAudio = true;
+
+    cfg.audio.tracks << appTrack << invTrack;
+
+    const gsr::BuildResult res = gsr::CommandBuilder::build(cfg, unloadedCaps);
+    QVERIFY2(res.ok, qPrintable(res.error));
+
+    QStringList audioFlags;
+    for (qsizetype i = 0; i + 1 < res.arguments.size(); ++i) {
+        if (res.arguments.at(i) == QLatin1String("-a")) {
+            audioFlags.append(res.arguments.at(i + 1));
+        }
+    }
+    QCOMPARE(audioFlags, (QStringList{QStringLiteral("app:Firefox"), QStringLiteral("app-inverse:")}));
+
+    // When --info explicitly reports supportsAppAudio=false, app sources are excluded with a warning
+    gsr::GsrCapabilities noAppCaps;
+    noAppCaps.capabilitiesLoaded = true;
+    noAppCaps.supportsAppAudio = false;
+    const gsr::BuildResult resNoApp = gsr::CommandBuilder::build(cfg, noAppCaps);
+    QVERIFY(resNoApp.ok);
+    QVERIFY(!resNoApp.arguments.contains(QStringLiteral("-a")));
+    QVERIFY(!resNoApp.warnings.isEmpty());
+}
+
 void TestCommandBuilder::warningsForFlacYuv444AndPortalHdr() {
     const gsr::GsrCapabilities caps = loadSampleCaps();
     gsr::AppConfig cfg = gsr::AppConfig::createDefault();
@@ -352,7 +389,12 @@ void TestCommandBuilder::hardeningValidationForContainerPosixArgsAndZeroRegion()
         QStringLiteral("-r 60"),
         QStringLiteral("-ro /tmp/parallel"),
         QStringLiteral("-region 100x100+0+0"),
+        QStringLiteral("-portal-session-token-filepath /tmp/tok"),
         QStringLiteral("--info"),
+        QStringLiteral("--list-monitors"),
+        QStringLiteral("--help"),
+        QStringLiteral("-h"),
+        QStringLiteral("--version"),
         QStringLiteral("-sc /tmp/evil.sh"),
         QStringLiteral("-p /tmp/evil.so"),
     };
@@ -379,6 +421,17 @@ void TestCommandBuilder::formatUtilsShellQuotingAndDuration() {
         gsr::formatShellCommand(QStringLiteral("gpu-screen-recorder"),
                                 {QStringLiteral("-o"), QStringLiteral("/tmp/My Videos/a.mkv")}),
         QStringLiteral("gpu-screen-recorder -o '/tmp/My Videos/a.mkv'"));
+
+    QCOMPARE(
+        gsr::formatRedactedShellCommand(
+            QStringLiteral("gpu-screen-recorder"),
+            {QStringLiteral("-auth"), QStringLiteral("super-secret-token"), QStringLiteral("-v"), QStringLiteral("no")}),
+        QStringLiteral("gpu-screen-recorder -auth '***' -v no"));
+    QCOMPARE(
+        gsr::formatRedactedShellCommand(
+            QStringLiteral("gpu-screen-recorder"),
+            {QStringLiteral("-auth=secret123"), QStringLiteral("-v"), QStringLiteral("no")}),
+        QStringLiteral("gpu-screen-recorder '-auth=***' -v no"));
 }
 
 void TestCommandBuilder::replayRamUsageEstimation() {

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(gsr-qt VERSION 1.1.1 LANGUAGES CXX)
+project(gsr-qt VERSION 1.1.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -54,8 +54,7 @@ qt6_add_lrelease(
     QM_FILES_OUTPUT_VARIABLE GSR_QM_FILES
 )
 
-add_executable(gsr-qt
-    src/main.cpp
+add_library(gsr_qt_ui STATIC
     src/ui/TrayController.h
     src/ui/TrayController.cpp
     src/ui/NormalRecordTab.h
@@ -68,6 +67,22 @@ add_executable(gsr-qt
     src/ui/AdvancedTab.cpp
     src/ui/MainWindow.h
     src/ui/MainWindow.cpp
+)
+
+target_link_libraries(gsr_qt_ui PUBLIC
+    gsr_qt_core
+    Qt6::Widgets
+    Qt6::Network
+    Qt6::DBus
+    Qt6::Svg
+)
+
+target_compile_options(gsr_qt_ui PRIVATE
+    -Wall -Wextra -Wpedantic
+)
+
+add_executable(gsr-qt
+    src/main.cpp
     resources/resources.qrc
 )
 
@@ -84,11 +99,7 @@ target_compile_definitions(gsr-qt PRIVATE
 )
 
 target_link_libraries(gsr-qt PRIVATE
-    gsr_qt_core
-    Qt6::Widgets
-    Qt6::Network
-    Qt6::DBus
-    Qt6::Svg
+    gsr_qt_ui
 )
 
 target_compile_options(gsr-qt PRIVATE
@@ -129,6 +140,10 @@ if(BUILD_TESTING)
 
     gsr_add_unit_test(tst_recorder_controller tests/tst_recorder_controller.cpp)
     gsr_add_unit_test(tst_portal_shortcuts tests/tst_portal_shortcuts.cpp)
+
+    gsr_add_unit_test(tst_ui_widgets tests/tst_ui_widgets.cpp)
+    target_sources(tst_ui_widgets PRIVATE resources/resources.qrc)
+    target_link_libraries(tst_ui_widgets PRIVATE gsr_qt_ui)
 
     gsr_add_unit_test(tst_assets_i18n tests/tst_assets_i18n.cpp)
     target_sources(tst_assets_i18n PRIVATE resources/resources.qrc)

@@ -13,10 +13,12 @@
 #include <QProcess>
 #include <QString>
 #include <QStringList>
+#include <QTemporaryDir>
 #include <QTimer>
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 
 class QLocalSocket;
@@ -118,6 +120,7 @@ private:
     QString m_binaryPath = QStringLiteral("gpu-screen-recorder");
     QString m_customTestSocketPath;
     QString m_ipcSocketPath;
+    std::unique_ptr<QTemporaryDir> m_privateSocketDir;
     int m_ipcImmediateTimeoutMs = 5000;
     int m_ipcStopTimeoutMs = 4000;
     int m_ipcDeferredTimeoutMs = 30000;

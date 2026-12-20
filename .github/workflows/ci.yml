@@ -16,55 +16,18 @@ permissions:
   contents: read
 
 jobs:
-  debug-asan-ubsan:
-    name: Debug (ASan + UBSan)
-    runs-on: ubuntu-26.04
+  debian-trixie:
+    name: Debian 13 (Trixie, Qt 6.8.2 — ASan/UBSan + Release + Policy)
+    runs-on: ubuntu-latest
+    container:
+      image: debian:trixie
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Install build and Qt6 dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential \
-            cmake \
-            ninja-build \
-            qt6-base-dev \
-            qt6-svg-dev \
-            qt6-svg-plugins \
-            qt6-tools-dev \
-            qt6-l10n-tools
-
-      - name: Configure (Debug + ASan/UBSan)
-        run: |
-          cmake -S . -B build-asan -G Ninja \
-            -DCMAKE_BUILD_TYPE=Debug \
-            -DBUILD_TESTING=ON \
-            -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Wpedantic" \
-            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
-
-      - name: Build
-        run: cmake --build build-asan --parallel
-
-      - name: Run unit tests under ASan/UBSan
-        env:
-          QT_QPA_PLATFORM: offscreen
-          ASAN_OPTIONS: detect_leaks=0:halt_on_error=1
-          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
-        run: ctest --test-dir build-asan --output-on-failure
-
-  release:
-    name: Release + Policy Checks
-    runs-on: ubuntu-26.04
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
       - name: Install build, Qt6, and validation dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates \
+            git \
             build-essential \
             cmake \
             ninja-build \
@@ -75,16 +38,37 @@ jobs:
             qt6-l10n-tools \
             desktop-file-utils
 
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure (Debug + ASan/UBSan)
+        run: |
+          cmake -S . -B build-asan -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DBUILD_TESTING=ON \
+            -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -Wall -Wextra -Wpedantic" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"
+
+      - name: Build (Debug + ASan/UBSan)
+        run: cmake --build build-asan --parallel
+
+      - name: Run unit tests under ASan/UBSan
+        env:
+          QT_QPA_PLATFORM: offscreen
+          ASAN_OPTIONS: detect_leaks=0:halt_on_error=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: ctest --test-dir build-asan --output-on-failure
+
       - name: Configure (Release)
         run: |
           cmake -S . -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DBUILD_TESTING=ON
 
-      - name: Build
+      - name: Build (Release)
         run: cmake --build build --parallel
 
-      - name: Run unit tests
+      - name: Run unit tests (Release)
         env:
           QT_QPA_PLATFORM: offscreen
         run: ctest --test-dir build --output-on-failure
@@ -94,3 +78,39 @@ jobs:
 
       - name: Validate desktop entry
         run: desktop-file-validate data/org.findowry.gsrqt.desktop
+
+      - name: Verify complete Turkish translations
+        run: '! grep -q ''type="unfinished"'' translations/gsr-qt_tr.ts'
+
+  arch-linux:
+    name: Arch Linux (Latest Qt 6 — Release + Tests)
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:base-devel
+    steps:
+      - name: Install build and Qt6 dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            git \
+            cmake \
+            ninja \
+            qt6-base \
+            qt6-svg \
+            qt6-tools
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure (Release)
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=ON
+
+      - name: Build (Release)
+        run: cmake --build build --parallel
+
+      - name: Run unit tests (Release)
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: ctest --test-dir build --output-on-failure

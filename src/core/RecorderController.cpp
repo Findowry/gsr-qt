@@ -188,7 +188,7 @@ QString RecorderController::generateIpcSocketPath() {
     const qint64 pid = QCoreApplication::applicationPid();
     const QString suffix = QStringLiteral("gsr-qt-%1-%2.sock").arg(pid).arg(m_socketCounter);
 
-    QString runtimeDir = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
+    const QString runtimeDir = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation);
     if (!runtimeDir.isEmpty()) {
         const QString candidate = QDir::cleanPath(runtimeDir) + QLatin1Char('/') + suffix;
         if (candidate.toUtf8().size() < 107) {
@@ -196,9 +196,33 @@ QString RecorderController::generateIpcSocketPath() {
         }
     }
 
-    const QString tempCandidate = QDir::cleanPath(QDir::tempPath()) + QLatin1Char('/') + suffix;
-    if (tempCandidate.toUtf8().size() < 107) {
-        return tempCandidate;
+    auto ensurePrivateDir = [&](const QString &baseDir) -> QString {
+        if (!m_privateSocketDir || !m_privateSocketDir->isValid()) {
+            m_privateSocketDir = std::make_unique<QTemporaryDir>(
+                QDir::cleanPath(baseDir) + QStringLiteral("/gsr-qt-XXXXXX"));
+            if (m_privateSocketDir->isValid()) {
+                QFile::setPermissions(
+                    m_privateSocketDir->path(),
+                    QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+            }
+        }
+        return (m_privateSocketDir && m_privateSocketDir->isValid())
+            ? m_privateSocketDir->path()
+            : QString();
+    };
+
+    const QString privateTempDir = ensurePrivateDir(QDir::tempPath());
+    if (!privateTempDir.isEmpty()) {
+        const QString tempCandidate = QDir::cleanPath(privateTempDir) + QLatin1Char('/') + suffix;
+        if (tempCandidate.toUtf8().size() < 107) {
+            return tempCandidate;
+        }
+    }
+
+    m_privateSocketDir.reset();
+    const QString fallbackPrivateDir = ensurePrivateDir(QStringLiteral("/tmp"));
+    if (!fallbackPrivateDir.isEmpty()) {
+        return QDir::cleanPath(fallbackPrivateDir) + QLatin1Char('/') + suffix;
     }
 
     return QStringLiteral("/tmp/") + suffix;
@@ -341,7 +365,6 @@ bool RecorderController::start(const AppConfig &config, const GsrCapabilities &c
 
     for (const QString &warn : built.warnings) {
         emit warningMessage(warn);
-        emit logMessage(tr("Warning: %1").arg(warn));
     }
 
     if (mode == RecordingMode::Normal) {
@@ -393,7 +416,7 @@ bool RecorderController::start(const AppConfig &config, const GsrCapabilities &c
     connect(proc, &QProcess::finished, this, &RecorderController::onProcessFinished);
 
     emit commandPreviewReady(m_binaryPath, built.arguments);
-    emit logMessage(tr("Starting: %1").arg(formatShellCommand(m_binaryPath, built.arguments)));
+    emit logMessage(tr("Starting: %1").arg(formatRedactedShellCommand(m_binaryPath, built.arguments)));
 
     setState(State::Starting);
     proc->start(m_binaryPath, built.arguments);
@@ -401,7 +424,8 @@ bool RecorderController::start(const AppConfig &config, const GsrCapabilities &c
 }
 
 void RecorderController::stop() {
-    if (!m_process || m_process->state() == QProcess::NotRunning || m_stopInFlight) {
+    if (!m_process || m_process->state() == QProcess::NotRunning ||
+        m_stopInFlight || m_state == State::Stopping) {
         return;
     }
 

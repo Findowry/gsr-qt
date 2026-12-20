@@ -63,6 +63,7 @@ void TrayController::tryShowTrayIcon() {
     }
     if (++m_trayRetryCount >= kMaxTrayRetries) {
         m_trayRetryTimer.stop();
+        emit trayUnavailable();
     }
 }
 
