@@ -82,6 +82,21 @@ jobs:
       - name: Verify complete Turkish translations
         run: '! grep -q ''type="unfinished"'' translations/gsr-qt_tr.ts'
 
+      - name: Verify privacy hygiene
+        run: |
+          set -euo pipefail
+          if grep -rn '<location' translations/; then
+            echo "ERROR: Translation files must not contain <location> tags."
+            exit 1
+          fi
+          MATCHES=$(git grep -niE '/home/|/Users/|C:\\Users\\|inkscape:export-filename|sodipodi:docname="(/|[A-Za-z]:)' -- . ':!.github/workflows/ci.yml' || true)
+          FILTERED=$(printf '%s\n' "$MATCHES" | grep -vE '^$|^tests/tst_command_builder\.cpp:.*["'\'']/home/user/' || true)
+          if [ -n "$FILTERED" ]; then
+            echo "ERROR: Potential local filesystem path or private metadata found:"
+            printf '%s\n' "$FILTERED"
+            exit 1
+          fi
+
   arch-linux:
     name: Arch Linux (Latest Qt 6 — Release + Tests)
     runs-on: ubuntu-latest

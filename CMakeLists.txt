@@ -88,6 +88,13 @@ add_executable(gsr-qt
 
 add_dependencies(gsr-qt gsr_lrelease)
 
+qt6_add_lupdate(
+    LUPDATE_TARGET gsr_lupdate
+    SOURCE_TARGETS gsr_qt_core gsr_qt_ui gsr-qt
+    TS_FILES translations/gsr-qt_tr.ts
+    OPTIONS -locations none -no-obsolete
+)
+
 qt6_add_resources(gsr-qt "gsr_translations"
     PREFIX "/i18n"
     BASE "${CMAKE_CURRENT_BINARY_DIR}"
