@@ -1,0 +1,120 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Dry-run tag name (e.g. v1.1.2). Does not publish a GitHub Release.'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build Source Tarball, PKGBUILD & SHA256SUMS
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Resolve release tag and version
+        id: meta
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" == "push" ]]; then
+            TAG="${{ github.ref_name }}"
+          elif [[ -n "${{ inputs.tag }}" ]]; then
+            TAG="${{ inputs.tag }}"
+          else
+            CMAKE_VER="$(sed -nE 's/^project\(gsr-qt VERSION ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' CMakeLists.txt | head -n1)"
+            TAG="v${CMAKE_VER}"
+          fi
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "ERROR: Invalid release tag '$TAG' (expected vX.Y.Z or vX.Y.Z-rc1)."
+            exit 1
+          fi
+          RAW_VER="${TAG#v}"
+          PKGVER="${RAW_VER//-/_}"
+          TARBALL="gsr-qt-${RAW_VER}.tar.gz"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "raw_ver=$RAW_VER" >> "$GITHUB_OUTPUT"
+          echo "pkgver=$PKGVER" >> "$GITHUB_OUTPUT"
+          echo "tarball=$TARBALL" >> "$GITHUB_OUTPUT"
+
+      - name: Build clean source archive, PKGBUILD, and SHA256SUMS.txt
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          RAW_VER: ${{ steps.meta.outputs.raw_ver }}
+          PKGVER: ${{ steps.meta.outputs.pkgver }}
+          TARBALL: ${{ steps.meta.outputs.tarball }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+
+          # Deterministic clean source archive extracting to gsr-qt-${PKGVER}/ (matching PKGBUILD)
+          git archive --format=tar --prefix="gsr-qt-${PKGVER}/" HEAD | gzip -n > "dist/${TARBALL}"
+          TARBALL_SHA256="$(sha256sum "dist/${TARBALL}" | awk '{print $1}')"
+
+          if [[ "$RAW_VER" == "$PKGVER" ]]; then
+            SOURCE_LINE="source=(\"\$url/releases/download/v\$pkgver/\$pkgname-\$pkgver.tar.gz\")"
+          else
+            SOURCE_LINE="source=(\"${TARBALL}::\$url/releases/download/${TAG}/${TARBALL}\")"
+          fi
+          export TARBALL_SHA256 SOURCE_LINE
+
+          # Generate release PKGBUILD with exact pkgver, source URL, and real SHA-256 (no SKIP)
+          python3 - <<'PY'
+          import os, re
+
+          pkgver = os.environ["PKGVER"]
+          source_line = os.environ["SOURCE_LINE"]
+          tarball_sha = os.environ["TARBALL_SHA256"]
+
+          with open("packaging/arch/PKGBUILD", "r", encoding="utf-8") as f:
+              text = f.read()
+
+          text, n1 = re.subn(r'^pkgver=.*$', f'pkgver={pkgver}', text, count=1, flags=re.M)
+          text, n2 = re.subn(r'^source=.*$', source_line, text, count=1, flags=re.M)
+          text = re.sub(r'^# Release workflow injects.*\n', '', text, flags=re.M)
+          text, n3 = re.subn(r"^sha256sums=\('SKIP'\)$", f"sha256sums=('{tarball_sha}')", text, count=1, flags=re.M)
+
+          assert n1 == 1 and n2 == 1 and n3 == 1, f"Template substitution failed: {n1}, {n2}, {n3}"
+          with open("dist/PKGBUILD", "w", encoding="utf-8") as f:
+              f.write(text)
+          PY
+
+          ! grep -q "SKIP" dist/PKGBUILD
+          bash -n dist/PKGBUILD
+
+          # Verify archive extracts to expected PKGBUILD root directory and contains LICENSE
+          VERIFY_DIR="$(mktemp -d)"
+          trap 'rm -rf "$VERIFY_DIR"' EXIT
+          tar -xzf "dist/${TARBALL}" -C "$VERIFY_DIR"
+          test -f "$VERIFY_DIR/gsr-qt-${PKGVER}/CMakeLists.txt"
+          test -f "$VERIFY_DIR/gsr-qt-${PKGVER}/LICENSE"
+
+          (
+            cd dist
+            sha256sum "${TARBALL}" PKGBUILD > SHA256SUMS.txt
+            sha256sum -c SHA256SUMS.txt
+          )
+          cat dist/SHA256SUMS.txt
+        shell: bash
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          generate_release_notes: true
+          files: |
+            dist/${{ steps.meta.outputs.tarball }}
+            dist/PKGBUILD
+            dist/SHA256SUMS.txt

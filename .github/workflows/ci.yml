@@ -16,18 +16,17 @@ permissions:
   contents: read
 
 jobs:
-  debian-trixie:
-    name: Debian 13 (Trixie, Qt 6.8.2 — ASan/UBSan + Release + Policy)
-    runs-on: ubuntu-latest
-    container:
-      image: debian:trixie
+  ubuntu:
+    name: Ubuntu 26.04 (ASan/UBSan + Release + Smoke + Policy)
+    runs-on: ubuntu-26.04
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
       - name: Install build, Qt6, and validation dependencies
         run: |
-          apt-get update
-          apt-get install -y --no-install-recommends \
-            ca-certificates \
-            git \
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
             build-essential \
             cmake \
             ninja-build \
@@ -37,9 +36,6 @@ jobs:
             qt6-tools-dev \
             qt6-l10n-tools \
             desktop-file-utils
-
-      - name: Checkout repository
-        uses: actions/checkout@v4
 
       - name: Configure (Debug + ASan/UBSan)
         run: |
@@ -52,10 +48,10 @@ jobs:
       - name: Build (Debug + ASan/UBSan)
         run: cmake --build build-asan --parallel
 
-      - name: Run unit tests under ASan/UBSan
+      - name: Run unit tests under ASan/UBSan/LSan
         env:
           QT_QPA_PLATFORM: offscreen
-          ASAN_OPTIONS: detect_leaks=0:halt_on_error=1
+          ASAN_OPTIONS: detect_leaks=1:halt_on_error=1
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
         run: ctest --test-dir build-asan --output-on-failure
 
@@ -73,14 +69,40 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: ctest --test-dir build --output-on-failure
 
+      - name: Stage install and CLI smoke tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          set -euo pipefail
+          STAGE_DIR="$(mktemp -d)"
+          trap 'rm -rf "$STAGE_DIR"' EXIT
+          DESTDIR="$STAGE_DIR" cmake --install build --prefix /usr
+          test -x "$STAGE_DIR/usr/bin/gsr-qt"
+          test -f "$STAGE_DIR/usr/share/applications/org.findowry.gsrqt.desktop"
+          test -f "$STAGE_DIR/usr/share/icons/hicolor/scalable/apps/gsr-qt.svg"
+          "$STAGE_DIR/usr/bin/gsr-qt" --version
+          HELP_OUT="$("$STAGE_DIR/usr/bin/gsr-qt" --help)"
+          printf '%s\n' "$HELP_OUT"
+          printf '%s\n' "$HELP_OUT" | grep -q -- '--minimized'
+
       - name: Verify Zero-QSS policy
         run: '! grep -rn "setStyleSheet" src/ tests/'
 
       - name: Validate desktop entry
         run: desktop-file-validate data/org.findowry.gsrqt.desktop
 
+      - name: Validate Arch PKGBUILD syntax
+        run: bash -n packaging/arch/PKGBUILD
+
       - name: Verify complete Turkish translations
-        run: '! grep -q ''type="unfinished"'' translations/gsr-qt_tr.ts'
+        run: |
+          set -euo pipefail
+          ! grep -q 'type="unfinished"' translations/gsr-qt_tr.ts
+          LRELEASE_BIN="$(command -v lrelease6 || command -v lrelease || echo /usr/lib/qt6/bin/lrelease)"
+          LRELEASE_OUT="$("$LRELEASE_BIN" translations/gsr-qt_tr.ts -qm /tmp/gsr-qt_tr-check.qm 2>&1)"
+          rm -f /tmp/gsr-qt_tr-check.qm
+          printf '%s\n' "$LRELEASE_OUT"
+          printf '%s\n' "$LRELEASE_OUT" | grep -q '0 unfinished'
 
       - name: Verify privacy hygiene
         run: |
@@ -98,8 +120,8 @@ jobs:
           fi
 
   arch-linux:
-    name: Arch Linux (Latest Qt 6 — Release + Tests)
-    runs-on: ubuntu-latest
+    name: Arch Linux (Latest Qt 6 — Release + Tests + Smoke)
+    runs-on: ubuntu-26.04
     container:
       image: archlinux:base-devel
     steps:
@@ -114,7 +136,7 @@ jobs:
             qt6-tools
 
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Configure (Release)
         run: |
@@ -129,3 +151,15 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: ctest --test-dir build --output-on-failure
+
+      - name: Stage install and CLI smoke tests
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          set -euo pipefail
+          STAGE_DIR="$(mktemp -d)"
+          trap 'rm -rf "$STAGE_DIR"' EXIT
+          DESTDIR="$STAGE_DIR" cmake --install build --prefix /usr
+          test -x "$STAGE_DIR/usr/bin/gsr-qt"
+          "$STAGE_DIR/usr/bin/gsr-qt" --version
+          "$STAGE_DIR/usr/bin/gsr-qt" --help | grep -q -- '--minimized'

@@ -6,10 +6,10 @@ pkgdesc='Desktop Qt6 interface for GPU Screen Recorder'
 arch=('x86_64' 'aarch64')
 url='https://github.com/Findowry/gsr-qt'
 license=('GPL-3.0-or-later')
-depends=('glibc' 'gcc-libs' 'gpu-screen-recorder' 'qt6-base' 'qt6-svg')
+depends=('glibc' 'gcc-libs' 'gpu-screen-recorder' 'hicolor-icon-theme' 'qt6-base' 'qt6-svg')
 makedepends=('cmake' 'ninja' 'qt6-tools')
-source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-# Run 'updpkgsums' after tagging v$pkgver on GitHub to replace 'SKIP' with the release SHA-256 checksum.
+source=("$url/releases/download/v$pkgver/$pkgname-$pkgver.tar.gz")
+# Release workflow injects the exact tarball SHA-256 into dist/PKGBUILD; run 'updpkgsums' if updating locally.
 sha256sums=('SKIP')
 
 build() {
@@ -28,4 +28,5 @@ check() {
 
 package() {
     DESTDIR="$pkgdir" cmake --install build
+    install -Dm644 "$pkgname-$pkgver/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }
