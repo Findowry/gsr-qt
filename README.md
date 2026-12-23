@@ -52,7 +52,7 @@ It seems weird, right? Especially in this time when every app forces you to use 
 ## Quick Comparison
 
 
-| Capability | Core CLI (`v6.2.3`) | Legacy `-gtk` (`v5.8.1`) | Official `-ui` (`v2.0.3`) | **`gsr-qt` (`v1.1.2`)** |
+| Capability | Core CLI (`v6.2.3`) | Legacy `-gtk` (`v5.8.1`) | Official `-ui` (`v2.0.3`) | **`gsr-qt` (`v1.1.3`)** |
 | :--- | :---: | :---: | :---: | :---: |
 | Classic desktop window | — | ✅ | ⚠️ | ✅ |
 | Fullscreen in-game overlay, game auto-folders & LED indicator | — | ❌ | ✅ | ❌ |
