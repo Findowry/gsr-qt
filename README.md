@@ -28,7 +28,9 @@
 ---
 
 ## Design Philosophy
-**gsr-qt gives you full control over your theming.** No QSS, no QML, no restrictive theming and just pure QStyle. You should decide how apps should look on your device, not the developer. (also low ram usage thanks to that)
+
+### Please theme this app!
+It seems weird, right? Especially in this time when every app forces you to use its own style. Not here. **gsr-qt gives you full control over your theming.** No QSS, no QML, no restrictive theming and just pure QStyle. You should decide how apps should look on your device, not the developer. (also low ram usage thanks to that)
 
 - **Native `QStyle` & `QPalette` (Zero-QSS):** Respects your system widget style, color scheme, fonts, and HiDPI scaling without fighting your desktop theme.
 - **Classic Desktop Window First:** Built as a traditional, responsive desktop window with a native `QMenuBar` (compatible with KDE Plasma global menus) and StatusNotifierItem system tray — not a fullscreen overlay.
@@ -91,32 +93,18 @@
 - **Runtime:** `gpu-screen-recorder` (`>= 6.0.0, suggested >= 6.2.1, with 6.2.3 being supported`), `qt6-base` (`>= 6.7`), `qt6-svg`
 - **Build:** `cmake` (>= 3.20), `ninja`, `qt6-tools`, C++20 compiler
 
-### Arch Linux (`packaging/arch/PKGBUILD`)
+### Arch Linux (GitHub Releases `PKGBUILD`)
+
+Each GitHub Release ships a matching source tarball, a release `PKGBUILD` with its pinned SHA-256 checksum, and `SHA256SUMS.txt`. Download `PKGBUILD` and `SHA256SUMS.txt` from the [latest release](https://github.com/Findowry/gsr-qt/releases/latest) into an empty folder, verify the checksum, and build:
 
 ```bash
-cd packaging/arch
-makepkg -si
-```
-If this doesn't work, try this after entering the packaging/arch directory:
-```bash
-BUILDDIR=/tmp/gsrqt-build makepkg -si
+sha256sum -c --ignore-missing SHA256SUMS.txt
+BUILDDIR=/tmp/gsr-qt-build makepkg -sic
 ```
 This app is currently not on AUR because I don't have an AUR account, and since they temporarily stopped account creation since June-July 2026, and still didn't open it due to attacks, I can't upload it to AUR. Yes, 2026 is nearly ending yet we are still waiting.
 ### Build from Source (CMake + Ninja)
 
 gsr-qt requires core `gpu-screen-recorder` (`>= 6.0.0, suggested >= 6.2.1`), a C++20 compiler (like G++ or Clang++), CMake (`>= 3.20`), Ninja, and Qt 6 (`>= 6.7`). `Qt6::Widgets`, plus `qt6-svg` at runtime for the SVG icon; Qt `>= 6.7` is used for `qt6_add_lrelease(LRELEASE_TARGET gsr_lrelease TS_FILES ... QM_FILES_OUTPUT_VARIABLE ...)`
-
-#### Installing Dependencies on Debian 13 (Trixie)
-```bash
-sudo apt update
-sudo apt install build-essential cmake ninja-build \
-  qt6-base-dev qt6-svg-dev qt6-svg-plugins \
-  qt6-tools-dev qt6-l10n-tools
-```
-> [!IMPORTANT]
-> The `gpu-screen-recorder` package is not available in the official Debian 13 (Trixie) repositories, and Debian Sid / Forky currently only ship the older `5.13.8` release (whereas `gsr-qt` requires `>= 6.0.0`).
->
-> Since `gsr-qt` invokes a native `gpu-screen-recorder` binary on your `$PATH`, the sandboxed Flatpak version on Flathub won't work with gsr-qt; Debian users will need to build and install `gpu-screen-recorder` (`>= 6.0.0`) from upstream source or use an up-to-date `.deb` package.
 
 #### Installing Dependencies on Arch Linux
 ```bash

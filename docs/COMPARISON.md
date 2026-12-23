@@ -37,7 +37,7 @@ The tables below cover all **40 runtime CLI options** plus query flags supported
 | `-s WxH` | Output resolution scaling | ✅ Full | ✅ Full | ✅ Full | ✅ Full |
 | `-cursor yes\|no` | Record mouse cursor | ✅ Full | ✅ Full | ✅ Full | ✅ Full |
 | `-restore-portal-session yes\|no` | Restore Wayland XDG Desktop Portal session | ✅ Full | ✅ Full | ✅ Full | ✅ Full |
-| `-portal-session-token-filepath` | Custom portal session token file path | ✅ Full | ❌ No | ✅ Full | ⚠️ Partial (supported in `config.json` & `CommandBuilder`; no UI field yet) |
+| `-portal-session-token-filepath` | Custom portal session token file path | ✅ Full | ❌ No | ✅ Full | ⚠️ Partial (configured via `config.json`, validated in `CommandBuilder`; read-only display + one-click *Clear* button in UI when set) |
 
 ### 2.2. Recording, Containers, Replay Buffer & Parallel Recording
 
@@ -93,7 +93,7 @@ The tables below cover all **40 runtime CLI options** plus query flags supported
 | `-ffmpeg-video-opts` | FFmpeg video encoder options | ✅ Full | ❌ No | ❌ No | ✅ Full |
 | `-ffmpeg-audio-opts` | FFmpeg audio encoder options | ✅ Full | ❌ No | ❌ No | ✅ Full |
 | `-ipc <socket_path>` | Unix domain socket JSON IPC server | ✅ Full | ❌ No | ❌ No (uses signals/daemon) | ✅ Full (`QLocalSocket` + 64 KB cap + POSIX signal fallback) |
-| `-auth <token>` / `GSR_AUTH` | WHIP Bearer token authentication | ✅ Full | ❌ No | ✅ Full (`GSR_AUTH` env var) | 🛠️ Extra CLI |
+| `-auth <token>` / `GSR_AUTH` | WHIP Bearer token authentication | ✅ Full | ❌ No | ✅ Full (`GSR_AUTH` env var) | 🛠️ Extra CLI (moved from `argv` to `GSR_AUTH` env var and redacted as `***` in preview/logs) |
 | `-v yes\|no` | Verbose logging | ✅ Full | ❌ No | ✅ Full | ✅ Full (`-v no` default; overridable via Extra CLI) |
 | `-gl-debug yes\|no` | OpenGL debug logging | ✅ Full | ❌ No | ❌ No | 🛠️ Extra CLI |
 | `--info`, `--list-audio-devices`, `--list-application-audio` | Capability & audio enumeration | ✅ Full | ⚠️ Partial (blocking `popen`) | ✅ Full | ✅ Full (asynchronous `QProcess`, never blocks UI) |
@@ -137,8 +137,8 @@ The tables below cover all **40 runtime CLI options** plus query flags supported
 | **Built-in Video Trimmer / Editor & Render Queue** | ❌ No | ✅ Full | ❌ No |
 | **Automatic Game-Name Folder & File Naming** | ❌ No | ✅ Full | ❌ No (supports `YYYY-MM-DD` date subfolders) |
 | **Keyboard / Device LED Recording Indicator** | ❌ No | ✅ Full | ❌ No |
-| **Localization** | ⚠️ Partial (English-focused) | ✅ Full (multiple languages) | ⚠️ Partial (English & Turkish built-in, 373/373 strings, auto `tr_*` detection) |
-| **Modular Architecture & Automated Tests** | ❌ No (monolithic `main.cpp`, no tests) | ⚠️ Partial (modular overlay/windowed UI, hotkey daemon tests only) | ✅ Full (modular C++20/Qt6, 6/6 `Qt6::Test` suites) |
+| **Localization** | ⚠️ Partial (English-focused) | ✅ Full (multiple languages) | ⚠️ Partial (English & Turkish built-in, 376/376 strings, auto `tr_*` detection) |
+| **Modular Architecture & Automated Tests** | ❌ No (monolithic `main.cpp`, no tests) | ⚠️ Partial (modular overlay/windowed UI, hotkey daemon tests only) | ✅ Full (modular C++20/Qt6, 7/7 `Qt6::Test` suites) |
 
 ---
 
@@ -169,7 +169,7 @@ For full transparency, the following features present in `-ui v2.0.3`, `-gtk v5.
 - **Fullscreen In-Game Overlay, Gamepad Hotkeys, Game-Name Auto-Folder & LED Indicator:** `gsr-qt` is intentionally a standard desktop window + system tray application.
 
 ### 6.2. Minor Core CLI `v6.2.3` Details Not Yet Exposed in UI
-- **`-portal-session-token-filepath`:** Supported in `AppConfig` (`config.json`) and `CommandBuilder`, but has no UI input widget yet.
+- **`-portal-session-token-filepath`:** Supported in `AppConfig` (`config.json`) and `CommandBuilder`; when set, the capture bar shows it read-only with a one-click *Clear* button (and prompts on JSON import), without a file-picker widget to configure a new path from the UI.
 - **`-oc` and `-gl-debug`:** Available via *Advanced -> Extra CLI Arguments*, without dedicated checkboxes.
 - **V4L2 Camera Per-Mode Picker:** `GsrInfoParser` parses V4L2 modes and lists camera devices (`/dev/video*`) as capture targets, without a dedicated camera resolution/pixel-format mode picker.
 - **Wayland `xdg_foreign` Parent Window Handle:** On X11, `ConfigureShortcuts` passes `x11:<hex-winId>`; on Wayland, an empty `parent_window` string is passed to avoid private `Qt6::WaylandClient` header dependencies.
