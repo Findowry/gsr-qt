@@ -57,7 +57,7 @@ namespace gsr {
     return parts.join(QLatin1Char(' '));
 }
 
-[[nodiscard]] inline QString formatRedactedShellCommand(const QString &program, const QStringList &arguments) {
+[[nodiscard]] inline QStringList redactSensitiveArgs(const QStringList &arguments) {
     QStringList redacted;
     redacted.reserve(arguments.size());
     bool maskNext = false;
@@ -76,7 +76,37 @@ namespace gsr {
             redacted.append(arg);
         }
     }
-    return formatShellCommand(program, redacted);
+    return redacted;
+}
+
+[[nodiscard]] inline QStringList extractAuthTokenToEnv(const QStringList &arguments,
+                                                       QString *authTokenOut) {
+    QStringList sanitized;
+    sanitized.reserve(arguments.size());
+    if (authTokenOut) {
+        authTokenOut->clear();
+    }
+
+    for (qsizetype i = 0; i < arguments.size(); ++i) {
+        const QString &arg = arguments.at(i);
+        if (arg == QLatin1String("-auth") && i + 1 < arguments.size()) {
+            if (authTokenOut) {
+                *authTokenOut = arguments.at(i + 1);
+            }
+            ++i;
+        } else if (arg.startsWith(QLatin1String("-auth="))) {
+            if (authTokenOut) {
+                *authTokenOut = arg.mid(6);
+            }
+        } else {
+            sanitized.append(arg);
+        }
+    }
+    return sanitized;
+}
+
+[[nodiscard]] inline QString formatRedactedShellCommand(const QString &program, const QStringList &arguments) {
+    return formatShellCommand(program, redactSensitiveArgs(arguments));
 }
 
 struct ReplayRamEstimate {

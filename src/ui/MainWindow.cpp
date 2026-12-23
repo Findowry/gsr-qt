@@ -379,6 +379,30 @@ QWidget *MainWindow::buildCaptureBar() {
     row2->addStretch();
     layout->addLayout(row2);
 
+    m_portalTokenRow = new QWidget(m_captureGroup);
+    auto *tokenRowLayout = new QHBoxLayout(m_portalTokenRow);
+    tokenRowLayout->setContentsMargins(0, 0, 0, 0);
+    tokenRowLayout->addWidget(new QLabel(tr("Portal Token File:"), m_portalTokenRow));
+    m_portalTokenEdit = new QLineEdit(m_portalTokenRow);
+    m_portalTokenEdit->setObjectName(QStringLiteral("portalTokenEdit"));
+    m_portalTokenEdit->setReadOnly(true);
+    m_portalTokenEdit->setToolTip(
+        tr("Custom -portal-session-token-filepath loaded from configuration."));
+    m_portalTokenClearBtn = new QPushButton(QIcon::fromTheme(QStringLiteral("edit-clear")),
+                                            tr("Clear"), m_portalTokenRow);
+    m_portalTokenClearBtn->setObjectName(QStringLiteral("portalTokenClearButton"));
+    tokenRowLayout->addWidget(m_portalTokenEdit, 1);
+    tokenRowLayout->addWidget(m_portalTokenClearBtn);
+    layout->addWidget(m_portalTokenRow);
+
+    connect(m_portalTokenClearBtn, &QPushButton::clicked, this, [this]() {
+        m_portalTokenEdit->clear();
+        m_config.capture.portalSessionTokenPath.clear();
+        updateCaptureOptionVisibility();
+        updateLiveCliPreview();
+        saveCurrentConfig();
+    });
+
     connect(m_refreshInfoBtn, &QPushButton::clicked, m_infoParser, &GsrInfoParser::queryAll);
     connect(m_targetCombo, &QComboBox::currentIndexChanged, this, [this]() {
         updateCaptureOptionVisibility();
@@ -1073,6 +1097,9 @@ void MainWindow::applyConfigToUi(const AppConfig &config) {
     m_scaleHeightSpin->setValue(config.capture.scaleHeight);
     m_cursorCheck->setChecked(config.capture.recordCursor);
     m_restorePortalCheck->setChecked(config.capture.restorePortalSession);
+    if (m_portalTokenEdit) {
+        m_portalTokenEdit->setText(config.capture.portalSessionTokenPath.trimmed());
+    }
 
     populateContainers(config.recording.container, config.replay.container);
     m_normalTab->loadFromConfig(config.recording);
@@ -1111,6 +1138,9 @@ AppConfig MainWindow::collectConfigFromUi() const {
     cfg.capture.scaleHeight = m_scaleHeightSpin->value();
     cfg.capture.recordCursor = m_cursorCheck->isChecked();
     cfg.capture.restorePortalSession = m_restorePortalCheck->isChecked();
+    cfg.capture.portalSessionTokenPath = m_portalTokenEdit
+        ? m_portalTokenEdit->text().trimmed()
+        : QString();
 
     cfg.recording = m_normalTab->toConfig();
     cfg.replay = m_replayTab->toConfig();
@@ -1259,6 +1289,9 @@ void MainWindow::updateCaptureOptionVisibility() {
     m_regionLabel->setVisible(isRegion);
     m_regionEdit->setVisible(isRegion);
     m_restorePortalCheck->setVisible(isPortal);
+    if (m_portalTokenRow) {
+        m_portalTokenRow->setVisible(m_portalTokenEdit && !m_portalTokenEdit->text().trimmed().isEmpty());
+    }
 
     const bool dimsEnabled = isFocused || m_scaleResCheck->isChecked();
     m_scaleResCheck->setEnabled(!isFocused);

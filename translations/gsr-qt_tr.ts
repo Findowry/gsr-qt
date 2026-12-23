@@ -682,6 +682,18 @@
             <translation>Portal oturumunu geri yükle</translation>
         </message>
         <message>
+            <source>Portal Token File:</source>
+            <translation>Portal Belirteç Dosyası:</translation>
+        </message>
+        <message>
+            <source>Custom -portal-session-token-filepath loaded from configuration.</source>
+            <translation>Yapılandırmadan yüklenen özel -portal-session-token-filepath yolu.</translation>
+        </message>
+        <message>
+            <source>Clear</source>
+            <translation>Temizle</translation>
+        </message>
+        <message>
             <source>Live CLI Preview &amp; Process Log</source>
             <translation>Canlı CLI Önizleme ve Süreç Günlüğü</translation>
         </message>

@@ -9,6 +9,7 @@
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QLocalSocket>
+#include <QProcessEnvironment>
 #include <QStandardPaths>
 
 #include <cerrno>
@@ -415,11 +416,19 @@ bool RecorderController::start(const AppConfig &config, const GsrCapabilities &c
     connect(proc, &QProcess::errorOccurred, this, &RecorderController::onProcessError);
     connect(proc, &QProcess::finished, this, &RecorderController::onProcessFinished);
 
-    emit commandPreviewReady(m_binaryPath, built.arguments);
+    QString authToken;
+    const QStringList launchArgs = extractAuthTokenToEnv(built.arguments, &authToken);
+    if (!authToken.isEmpty()) {
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.insert(QStringLiteral("GSR_AUTH"), authToken);
+        proc->setProcessEnvironment(env);
+    }
+
+    emit commandPreviewReady(m_binaryPath, redactSensitiveArgs(built.arguments));
     emit logMessage(tr("Starting: %1").arg(formatRedactedShellCommand(m_binaryPath, built.arguments)));
 
     setState(State::Starting);
-    proc->start(m_binaryPath, built.arguments);
+    proc->start(m_binaryPath, launchArgs);
     return true;
 }
 

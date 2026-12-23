@@ -150,6 +150,9 @@ private:
     QSpinBox *m_scaleHeightSpin = nullptr;
     QCheckBox *m_cursorCheck = nullptr;
     QCheckBox *m_restorePortalCheck = nullptr;
+    QWidget *m_portalTokenRow = nullptr;
+    QLineEdit *m_portalTokenEdit = nullptr;
+    QPushButton *m_portalTokenClearBtn = nullptr;
     QLabel *m_systemBadgeLabel = nullptr;
 
     // Main Tabs

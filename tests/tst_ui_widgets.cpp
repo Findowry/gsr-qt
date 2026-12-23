@@ -3,7 +3,9 @@
 #include "ui/TrayController.h"
 
 #include <QApplication>
+#include <QLineEdit>
 #include <QMetaObject>
+#include <QPushButton>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <QtTest>
@@ -14,6 +16,7 @@ class TestUiWidgets : public QObject {
 private slots:
     void closeEventQuitsAppWhenHideToTrayDisabled();
     void trayUnavailableSignalRestoresMinimizedWindow();
+    void portalSessionTokenPathIsVisibleAndClearable();
 };
 
 void TestUiWidgets::closeEventQuitsAppWhenHideToTrayDisabled() {
@@ -79,6 +82,48 @@ void TestUiWidgets::trayUnavailableSignalRestoresMinimizedWindow() {
     QCoreApplication::processEvents();
 
     QVERIFY2(window.isVisible(), "MainWindow started with --minimized must become visible when tray is unavailable");
+}
+
+void TestUiWidgets::portalSessionTokenPathIsVisibleAndClearable() {
+    QTemporaryDir configHome;
+    QVERIFY(configHome.isValid());
+    const QByteArray prevXdg = qgetenv("XDG_CONFIG_HOME");
+    qputenv("XDG_CONFIG_HOME", configHome.path().toUtf8());
+
+    auto restoreEnv = qScopeGuard([&]() {
+        if (prevXdg.isEmpty()) {
+            qunsetenv("XDG_CONFIG_HOME");
+        } else {
+            qputenv("XDG_CONFIG_HOME", prevXdg);
+        }
+    });
+
+    gsr::AppConfig cfg = gsr::AppConfig::createDefault();
+    cfg.capture.target = QStringLiteral("portal");
+    cfg.capture.portalSessionTokenPath = QStringLiteral("/tmp/custom-portal.token");
+    QString err;
+    QVERIFY2(cfg.save(gsr::AppConfig::defaultConfigFilePath(), &err), qPrintable(err));
+
+    gsr::MainWindow window(false);
+    window.show();
+    QCoreApplication::processEvents();
+
+    auto *tokenEdit = window.findChild<QLineEdit *>(QStringLiteral("portalTokenEdit"));
+    auto *clearBtn = window.findChild<QPushButton *>(QStringLiteral("portalTokenClearButton"));
+    QVERIFY2(tokenEdit != nullptr, "MainWindow must display portalSessionTokenPath when configured");
+    QVERIFY2(clearBtn != nullptr, "MainWindow must provide a Clear button for portalSessionTokenPath");
+    QCOMPARE(tokenEdit->text(), QStringLiteral("/tmp/custom-portal.token"));
+    QVERIFY(tokenEdit->isVisible());
+
+    clearBtn->click();
+    QCoreApplication::processEvents();
+
+    QVERIFY(tokenEdit->text().isEmpty());
+    QVERIFY(!tokenEdit->isVisible());
+
+    const gsr::AppConfig reloaded = gsr::AppConfig::load();
+    QVERIFY2(reloaded.capture.portalSessionTokenPath.isEmpty(),
+             "Cleared portalSessionTokenPath must not be written back by collectConfigFromUi()");
 }
 
 QTEST_MAIN(TestUiWidgets)

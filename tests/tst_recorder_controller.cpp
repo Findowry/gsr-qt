@@ -27,6 +27,7 @@ private slots:
     void stopEscalatesFromSigintToSigtermToSigkill();
     void repeatedStopDuringStoppingDoesNotResetEscalation();
     void replayStdoutDeduplicationAndParallelDirClassification();
+    void authTokenMovesToGsrAuthEnvAndIsRedactedInPreview();
     void decodeExitCodesMatchCoreCli();
 };
 
@@ -632,6 +633,65 @@ void TestRecorderController::replayStdoutDeduplicationAndParallelDirClassificati
     controller.saveReplay(0);
     QTest::qWait(150);
     QCOMPARE(replaySpy.count(), 1);
+}
+
+void TestRecorderController::authTokenMovesToGsrAuthEnvAndIsRedactedInPreview() {
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    const QString scriptPath = tempDir.filePath(QStringLiteral("mock_auth.sh"));
+
+    QFile script(scriptPath);
+    QVERIFY(script.open(QIODevice::WriteOnly));
+    script.write(
+        "#!/bin/sh\n"
+        "printf 'ARGV:%s\\n' \"$*\"\n"
+        "printf 'ENV_GSR_AUTH:%s\\n' \"${GSR_AUTH:-<unset>}\"\n"
+        "exit 0\n");
+    script.close();
+    QVERIFY(script.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+
+    auto runCase = [&](const QString &extraArgs, const QString &secret) {
+        gsr::RecorderController controller;
+        controller.setBinaryPath(scriptPath);
+        controller.setIpcSocketPathForTesting(tempDir.filePath(QStringLiteral("auth.sock")));
+
+        gsr::GsrCapabilities caps;
+        gsr::AppConfig cfg = gsr::AppConfig::createDefault();
+        cfg.capture.target = QStringLiteral("HDMI-A-1");
+        cfg.recording.outputDir = tempDir.filePath(QStringLiteral("videos"));
+        cfg.advanced.extraCliArgs = extraArgs;
+
+        QSignalSpy previewSpy(&controller, &gsr::RecorderController::commandPreviewReady);
+        QSignalSpy logSpy(&controller, &gsr::RecorderController::logMessage);
+        QSignalSpy finishedSpy(&controller, &gsr::RecorderController::recordingFinished);
+
+        QVERIFY(controller.start(cfg, caps, gsr::RecordingMode::Normal));
+        QTRY_COMPARE_WITH_TIMEOUT(finishedSpy.count(), 1, 3000);
+
+        QCOMPARE(previewSpy.count(), 1);
+        const QStringList previewArgs = previewSpy.takeFirst().at(1).toStringList();
+        QVERIFY2(!previewArgs.join(QLatin1Char(' ')).contains(secret),
+                 "commandPreviewReady must redact -auth token");
+
+        QString argvLine;
+        QString envLine;
+        for (const QList<QVariant> &entry : logSpy) {
+            const QString line = entry.at(0).toString();
+            if (line.startsWith(QLatin1String("ARGV:")))
+                argvLine = line;
+            else if (line.startsWith(QLatin1String("ENV_GSR_AUTH:")))
+                envLine = line;
+            else
+                QVERIFY2(!line.contains(secret), qPrintable("Unredacted secret in log: " + line));
+        }
+
+        QCOMPARE(envLine, QStringLiteral("ENV_GSR_AUTH:") + secret);
+        QVERIFY2(!argvLine.contains(secret), qPrintable("Secret leaked in argv: " + argvLine));
+        QVERIFY2(!argvLine.contains(QStringLiteral("-auth")), qPrintable("-auth leaked in argv: " + argvLine));
+    };
+
+    runCase(QStringLiteral("-auth super_secret_token_42"), QStringLiteral("super_secret_token_42"));
+    runCase(QStringLiteral("-auth=inline_secret_99"), QStringLiteral("inline_secret_99"));
 }
 
 void TestRecorderController::decodeExitCodesMatchCoreCli() {
