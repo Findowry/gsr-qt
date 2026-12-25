@@ -52,7 +52,7 @@ It seems weird, right? Especially in this time when every app forces you to use 
 ## Quick Comparison
 
 
-| Capability | Core CLI (`v6.2.3`) | Legacy `-gtk` (`v5.8.1`) | Official `-ui` (`v2.0.3`) | **`gsr-qt` (`v1.1.3`)** |
+| Capability | Core CLI (`v6.2.4`) | Legacy `-gtk` (`v5.8.1`) | Official `-ui` (`v2.0.4`) | **`gsr-qt` (`v1.1.3`)** |
 | :--- | :---: | :---: | :---: | :---: |
 | Classic desktop window | — | ✅ | ⚠️ | ✅ |
 | Fullscreen in-game overlay, game auto-folders & LED indicator | — | ❌ | ✅ | ❌ |
@@ -90,7 +90,7 @@ It seems weird, right? Especially in this time when every app forces you to use 
 
 ### Dependencies
 
-- **Runtime:** `gpu-screen-recorder` (`>= 6.0.0, suggested >= 6.2.1, with 6.2.3 being supported`), `qt6-base` (`>= 6.7`), `qt6-svg`
+- **Runtime:** `gpu-screen-recorder` (`>= 6.0.0, suggested >= 6.2.1, with 6.2.4 being supported`), `qt6-base` (`>= 6.7`), `qt6-svg`
 - **Build:** `cmake` (>= 3.20), `ninja`, `qt6-tools`, C++20 compiler
 
 ### Arch Linux (GitHub Releases `PKGBUILD`)
